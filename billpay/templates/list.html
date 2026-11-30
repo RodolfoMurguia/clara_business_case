@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, text, select_filter %}
+{% block title %}BillPay Review{% endblock %}
+{% block content %}
+{% set p = view.params %}
+{% set f = view.focus %}
+
+<section aria-labelledby="retention-title">
+  <h2 id="retention-title">Retention</h2>
+  <div class="state-cards">
+    {% for c in view.state_cards %}
+    <a class="state-card{{ ' selected' if p.state == c.state }}" href="{{ list_url(DEFAULTS, state=c.state) }}" title="{{ c.rule }}">
+      <div>{{ badge(c.state) }}</div>
+      <div class="big">{{ c.count|int }}</div>
+      <div class="muted small">{{ c.share|pct }} of companies</div>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+<div class="grid grid-2">
+<section class="card focus" aria-labelledby="focus-title">
+  <div class="card-head">
+    <div>
+      <h2 id="focus-title">Linking focus</h2>
+      <p class="muted small">ACTIVE companies with at least {{ f.threshold }}% of their Apr–Jun 2026 settled payments not auto-matched.</p>
+    </div>
+    <div class="segmented" role="group" aria-label="Threshold">
+      {% for t in view.thresholds %}
+        {% if t == p.th %}<span class="on" aria-current="true">{{ t }}%</span>
+        {% else %}<a href="{{ list_url(p, th=t, page=None) }}">{{ t }}%</a>{% endif %}
+      {% endfor %}
+    </div>
+  </div>
+  <table class="plain">
+    <tr><th scope="row">Companies</th><td>{{ f.companies|int }}</td></tr>
+    <tr><th scope="row">Contribution Apr–Jun</th><td title="MXN {{ f.contribution|mxn_full }}">{{ f.contribution|compact }}</td></tr>
+    <tr><th scope="row">Of all ACTIVE contribution</th><td>{{ f.share_of_active_contribution|pct }}</td></tr>
+    <tr><th scope="row">Not auto-matched payments Apr–Jun</th><td>{{ f.not_auto_payments|int }}</td></tr>
+  </table>
+  <p class="muted small">Threshold is our assumption, not part of the case.</p>
+  <p><a class="button button-primary" href="{{ list_url(DEFAULTS, state='ACTIVE', focus='1', th=p.th) }}">Show these companies in the table</a></p>
+</section>
+
+<section class="card" aria-labelledby="lapsed-title">
+  <h2 id="lapsed-title">Where LAPSED concentrates</h2>
+  <p class="muted small">LAPSED companies ÷ companies that are not IMMATURE.</p>
+  <h3>LAPSED by company size</h3>
+  <div class="chart-scroll">{{ view.lapsed_charts.size|safe }}</div>
+  <h3>LAPSED with and without an offer</h3>
+  <div class="chart-scroll">{{ view.lapsed_charts.offer|safe }}</div>
+</section>
+</div>
+
+<section class="card" aria-labelledby="table-title">
+  <div class="card-head">
+    <div>
+      <h1 id="table-title">Who to call first</h1>
+      <p class="muted">Ordered by payments that were not auto-matched, then by contribution.</p>
+    </div>
+    <p class="count"><strong>{{ view.total|int }}</strong> {{ 'company' if view.total == 1 else 'companies' }}
+      {% if view.total %}· <a href="{{ export_url(p) }}">Export CSV</a>{% endif %}</p>
+  </div>
+
+  <form class="filters" method="get" action="/" data-autosubmit>
+    {{ select_filter("state", "State", [("ALL", "All states")] + view.state_options, p.state) }}
+    {{ select_filter("size", "Size", [("ALL", "All sizes")] + view.size_options, p.size) }}
+    {{ select_filter("erp", "ERP", [("ALL", "All ERPs")] + view.erp_options, p.erp) }}
+    {{ select_filter("channel", "Channel", [("ALL", "All channels")] + view.channel_options, p.channel) }}
+    {{ select_filter("provider", "Main provider", [("ALL", "All providers")] + view.provider_options, p.provider) }}
+    {{ select_filter("offer", "Offer", [("ALL", "Any"), ("yes", "With offer"), ("no", "Without offer")], p.offer) }}
+    <label>Company id
+      <input type="search" name="q" value="{{ p.q }}" maxlength="40" placeholder="e.g. CMP-10001">
+    </label>
+    <input type="hidden" name="th" value="{{ p.th }}">
+    {% if p.sort %}<input type="hidden" name="sort" value="{{ p.sort }}"><input type="hidden" name="dir" value="{{ p.dir }}">{% endif %}
+    <div class="filter-actions">
+      <label class="check">
+      <input type="checkbox" name="focus" value="1" {% if p.focus == '1' %}checked{% endif %}>
+      Linking focus only (≥ {{ p.th }}%)
+    </label>
+      <button type="submit" class="button-primary">Apply</button>
+      <a class="button" href="{{ list_url(DEFAULTS, state='ALL') }}">Clear filters</a>
+    </div>
+  </form>
+
+  {% if view.rows %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr>
+          {% for key, label, field, kind in view.columns %}
+          {% set active = (p.sort == key) %}
+          {% set next_dir = ('desc' if p.dir == 'asc' else 'asc') if active else ('asc' if kind == 'text' else 'desc') %}
+          <th scope="col" class="{{ 'num' if kind == 'num' }}"
+              {% if active %}aria-sort="{{ 'ascending' if p.dir == 'asc' else 'descending' }}"{% endif %}>
+            <a href="{{ list_url(p, sort=key, dir=next_dir, page=None) }}">{{ label }}{% if active %} {{ '▲' if p.dir == 'asc' else '▼' }}{% endif %}</a>
+          </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in view.rows %}
+        <tr data-href="{{ company_url(r.company_id, p) }}">
+          <td class="id"><a href="{{ company_url(r.company_id, p) }}">{{ r.company_id }}</a></td>
+          <td>{{ badge(r.state) }}</td>
+          <td>{{ text(r.size) }}</td>
+          <td class="wrap">{{ text(r.industry|label) }}</td>
+          <td>{{ text(r.erp) }}</td>
+          <td>{{ text(r.provider) }}</td>
+          <td class="num" {% if r.volume is not none %}title="MXN {{ r.volume|mxn_full }}"{% endif %}>{{ r.volume|mxn }}</td>
+          <td class="num">{{ r.not_auto_count|int }}</td>
+          <td class="num">{{ r.not_auto_share|pct }}</td>
+          <td class="num">{{ r.billpay_share|pct }}</td>
+          <td class="num" title="MXN {{ r.contribution|mxn_full }}">{{ r.contribution|mxn }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if view.pages > 1 %}
+  <nav class="pager" aria-label="Pages">
+    {% if view.page > 1 %}<a href="{{ list_url(p, page=view.page - 1) }}">‹ Previous</a>{% endif %}
+    <span>Page {{ view.page }} of {{ view.pages }}</span>
+    {% if view.page < view.pages %}<a href="{{ list_url(p, page=view.page + 1) }}">Next ›</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% else %}
+  <p class="empty">No companies match these filters. <a href="{{ list_url(DEFAULTS, state='ALL') }}">Clear filters</a></p>
+  {% endif %}
+</section>
+{% endblock %}

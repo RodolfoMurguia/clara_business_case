@@ -13,6 +13,8 @@ from decimal import Decimal, ROUND_HALF_UP
 
 import pandas as pd
 
+from billpay.fmt import MONTHS, fmt_date
+
 RETENTION_STATES = ["IMMATURE", "ACTIVE", "INSUFFICIENT_DATA", "NOT_DUE", "LAPSED"]
 
 # NOT_DUE when fewer than this many of April, May and June 2026 have a due obligation.
@@ -72,8 +74,49 @@ def retention_state(activated_at, has_recent_settled_payment, covered, due_month
     return "LAPSED"
 
 
-def window_is_covered(periods, start=QUARTER_FROM, until=QUARTER_UNTIL):
-    """True if every day in [start, until) lies inside one of the periods.
+# One line per state, shown as a tooltip. Keep in step with retention_state() above.
+STATE_RULES = {
+    "IMMATURE": "Activated on or after 8 Jan 2026, so too new to judge.",
+    "ACTIVE": "At least one settled payment created from 1 May to 5 Jul 2026.",
+    "INSUFFICIENT_DATA": "Some day from 1 Apr to 30 Jun 2026 is not inside a COMPLETE data-coverage period.",
+    "NOT_DUE": "Fewer than two of Apr, May and Jun 2026 have an obligation due.",
+    "LAPSED": "Everything else: mature, no recent settled payment, data complete, obligations due.",
+}
+
+
+def explain_state(state, activated_at, settled_dates, periods, due_months):
+    """One sentence saying why a company has `state`, built from the facts the rules use.
+
+    settled_dates: creation dates of the company's SETTLED payments (any date).
+    periods: its COMPLETE coverage periods. due_months: {(year, month)} with a due obligation.
+    """
+    cutoff = fmt_date(IMMATURE_IF_ACTIVATED_FROM)
+    since = fmt_date(ACTIVE_FROM)
+    if state == "IMMATURE":
+        parts = [f"activated on {fmt_date(activated_at)}, on or after {cutoff}"]
+    else:
+        parts = [f"activated before {cutoff}"]
+        recent = [d for d in settled_dates if ACTIVE_FROM <= d < ACTIVE_UNTIL]
+        if state == "ACTIVE":
+            parts.append(f"{len(recent)} settled payment{'' if len(recent) == 1 else 's'} since {since}")
+        else:
+            parts.append(f"no settled payment since {since}")
+            gap = first_uncovered_day(periods)
+            if state == "INSUFFICIENT_DATA":
+                where = f", first uncovered day {fmt_date(gap)}" if gap is not None else ""
+                parts.append(f"data coverage is not complete for Apr–Jun 2026{where}")
+            else:
+                names = ", ".join(MONTHS[month - 1] for _, month in sorted(due_months))
+                parts.append("coverage complete Apr–Jun")
+                parts.append(f"obligations due in {len(due_months)} of 3 months" + (f" ({names})" if names else ""))
+    sentence = f"{state}: " + ", ".join(parts) + "."
+    if settled_dates:
+        return sentence + f" Last settled payment: {fmt_date(max(settled_dates))}."
+    return sentence + " No settled payment on record."
+
+
+def first_uncovered_day(periods, start=QUARTER_FROM, until=QUARTER_UNTIL):
+    """First day in [start, until) not inside any period, or None if all are covered.
 
     periods: list of (first_day, last_day) pairs, both inclusive. Contiguous or
     overlapping periods join into one block; a gap of at least one day breaks it.
@@ -83,7 +126,12 @@ def window_is_covered(periods, start=QUARTER_FROM, until=QUARTER_UNTIL):
         if first > pointer:
             break  # nothing covers `pointer`, so there is a gap
         pointer = max(pointer, last + ONE_DAY)
-    return pointer >= until
+    return pointer if pointer < until else None
+
+
+def window_is_covered(periods, start=QUARTER_FROM, until=QUARTER_UNTIL):
+    """True if every day in [start, until) lies inside one of the periods."""
+    return first_uncovered_day(periods, start, until) is None
 
 
 def active_companies(payments):
@@ -137,26 +185,49 @@ def billpay_share_3m(obligations):
     return {cid: format_share(billpay[cid], amount) for cid, amount in total.items()}
 
 
-def not_auto_matched_share_3m(payments, allocations):
-    """company_id -> share of SETTLED payments created in the window with no AUTO allocation.
+def payment_link_status(payments, allocations):
+    """Link status of each payment, as a Series aligned with `payments`.
 
-    Counted by payment, not by amount. A payment with several allocations counts once.
-    Allocation dates are not filtered: any AUTO allocation in the file counts.
+    AUTO: at least one AUTO allocation. MANUAL: has allocations, none AUTO.
+    UNLINKED: no allocation at all. Allocation dates are not filtered.
     """
-    auto_paid = set(allocations.loc[allocations["method"] == "AUTO", "payment_id"])
+    auto_ids = set(allocations.loc[allocations["method"] == "AUTO", "payment_id"])
+    linked_ids = set(allocations["payment_id"])
+
+    def status(payment_id):
+        if payment_id in auto_ids:
+            return "AUTO"
+        return "MANUAL" if payment_id in linked_ids else "UNLINKED"
+
+    return payments["payment_id"].map(status)
+
+
+def not_auto_counts_3m(payments, allocations):
+    """company_id -> (payments without any AUTO allocation, all payments), in the window.
+
+    Only SETTLED payments created in the window count. Counted by payment, not by amount;
+    a payment with several allocations counts once. "Not auto" = MANUAL + UNLINKED.
+    """
     created = payments["created_at"]
     rows = payments[
         (payments["status"] == "SETTLED")
         & created.ge(QUARTER_FROM)
         & created.lt(QUARTER_UNTIL)
     ]
+    status = payment_link_status(rows, allocations)
     count = defaultdict(int)
     unmatched = defaultdict(int)
-    for row in rows.itertuples(index=False):
-        count[row.company_id] += 1
-        if row.payment_id not in auto_paid:
-            unmatched[row.company_id] += 1
-    return {cid: format_share(unmatched[cid], n) for cid, n in count.items()}
+    for company_id, link in zip(rows["company_id"], status):
+        count[company_id] += 1
+        if link != "AUTO":
+            unmatched[company_id] += 1
+    return {cid: (unmatched[cid], n) for cid, n in count.items()}
+
+
+def not_auto_matched_share_3m(payments, allocations):
+    """company_id -> share of window payments with no AUTO allocation, formatted. Empty if none."""
+    counts = not_auto_counts_3m(payments, allocations)
+    return {cid: format_share(unmatched, n) for cid, (unmatched, n) in counts.items()}
 
 
 def contribution_3m_cents(monthly):

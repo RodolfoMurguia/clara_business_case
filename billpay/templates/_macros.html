@@ -1,0 +1,60 @@
+{# State badge: always text, never only color. #}
+{% macro badge(state) -%}
+<span class="badge badge-{{ state|lower }}">{{ state }}</span>
+{%- endmacro %}
+
+{# Plain value or the empty marker. #}
+{% macro text(value) -%}
+{{ value if value else EMPTY }}
+{%- endmacro %}
+
+{# A labelled <select>. options is a list of (value, label) pairs. #}
+{% macro select_filter(name, label, options, current) -%}
+<label>{{ label }}
+  <select name="{{ name }}">
+    {% for value, option_label in options %}
+    <option value="{{ value }}" {% if value == current %}selected{% endif %}>{{ option_label }}</option>
+    {% endfor %}
+  </select>
+</label>
+{%- endmacro %}
+
+{# One "how they pay" table: value, count, amount and share of the amount. #}
+{% macro distribution_table(title, rows) -%}
+<div>
+  <h3>{{ title }}</h3>
+  <table class="data compact">
+    <thead><tr><th scope="col">{{ title }}</th><th scope="col" class="num" title="Payments">#</th><th scope="col" class="num">MXN</th><th scope="col" class="num">%</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td class="wrap">{{ r.value|label }}</td>
+        <td class="num">{{ r.count|int }}</td>
+        <td class="num" title="MXN {{ r.amount|mxn_full }}">{{ r.amount|mxn }}</td>
+        <td class="num">{{ r.share|pct }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="empty">None in this period.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{%- endmacro %}
+
+{# Totals of obligations by one dimension. #}
+{% macro obligation_totals(title, rows) -%}
+<div>
+  <div class="table-wrap static">
+    <table class="data compact">
+      <thead><tr><th scope="col">{{ title }}</th><th scope="col" class="num">Obligations</th><th scope="col" class="num">Amount (MXN)</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr><td>{{ r.label }}</td><td class="num">{{ r.count|int }}</td><td class="num" title="MXN {{ r.amount|mxn_full }}">{{ r.amount|mxn }}</td></tr>
+        {% else %}
+        <tr><td colspan="3" class="empty">None in this period.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{%- endmacro %}

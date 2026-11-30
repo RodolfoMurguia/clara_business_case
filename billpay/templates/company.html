@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, text, distribution_table, obligation_totals %}
+{% set c = view.company %}
+{% set r = view.row %}
+{% set back = view.back_params %}
+{% block title %}{{ c.company_id }} · BillPay Review{% endblock %}
+{% block content %}
+
+<div><a class="back" href="{{ list_url(back) }}">‹ Back to the list</a></div>
+
+{# ---------- Summary ---------- #}
+<section class="card" aria-labelledby="company-title">
+  <div class="head-row">
+    <h1 id="company-title">{{ c.company_id }}</h1>
+    <span title="{{ view.state_rule }}">{{ badge(r.state) }}</span>
+  </div>
+  <h2 class="visually-hidden">Why this state</h2>
+  <p class="why">{{ view.why }}</p>
+  <p class="muted small">Rule: {{ view.state_rule }}</p>
+  <dl class="kv compact">
+    <div><dt>Size</dt><dd>{{ text(c.employee_band) }}</dd></div>
+    <div><dt>Industry</dt><dd>{{ text(c.industry|label) }}</dd></div>
+    <div><dt>Region</dt><dd>{{ text(c.state|label) }}</dd></div>
+    <div><dt>ERP</dt><dd>{{ text(c.erp_type) }}</dd></div>
+    <div><dt>Channel</dt><dd>{{ text(c.acquisition_channel) }}</dd></div>
+    <div><dt>Finance team</dt><dd>{{ text(c.finance_team_size) }}</dd></div>
+    <div><dt>Credit line</dt><dd>MXN {{ c.credit_line_mxn_cents|mxn }}</dd></div>
+    <div><dt>Own-funds account</dt><dd>{{ 'Yes' if c.has_own_funds_account == 'Y' else 'No' }}</dd></div>
+    <div><dt>Offer</dt><dd>{{ text(c.offer_code) }}{% if c.offer_code %} · ends {{ c.offer_ends_at|date }}{% endif %}</dd></div>
+    <div><dt>Activated</dt><dd>{{ c.activated_at|date }}</dd></div>
+  </dl>
+</section>
+
+<section class="card" aria-labelledby="kpi-title">
+  <h2 id="kpi-title">Review columns <span class="muted small">Fixed windows from the case; the period selector does not change them.</span></h2>
+  <div class="kpis">
+    <div class="kpi">
+      <h3>Retention state</h3>
+      <div class="big">{{ badge(r.state) }}</div>
+      <p class="muted small">Rules as of {{ as_of|date }}</p>
+    </div>
+    <div class="kpi">
+      <h3>BillPay share</h3>
+      <div class="big">{{ r.billpay_share|pct }}</div>
+      <p class="muted small">Obligations due 1 Apr – 30 Jun 2026, by amount</p>
+    </div>
+    <div class="kpi">
+      <h3>Not auto-matched</h3>
+      <div class="big">{{ r.not_auto_share|pct }}</div>
+      <p class="muted small">{% if r.not_auto_total %}{{ r.not_auto_count|int }} of {{ r.not_auto_total|int }} settled payments, created 1 Apr – 30 Jun 2026{% else %}No settled payments created 1 Apr – 30 Jun 2026{% endif %}</p>
+    </div>
+    <div class="kpi">
+      <h3>Contribution</h3>
+      <div class="big" title="MXN {{ r.contribution|mxn_full }}">{{ r.contribution|compact }}</div>
+      <p class="muted small">Apr–Jun 2026, monthly economics</p>
+    </div>
+  </div>
+</section>
+
+<section class="toolbar" aria-label="Period">
+  <div class="segmented" role="group" aria-label="Period">
+    {% for key, label in view.windows %}
+      {% if key == view.window %}<span class="on" aria-current="true">{{ label }}</span>
+      {% else %}<a href="{{ company_url(c.company_id, back, w=key) }}">{{ label }}</a>{% endif %}
+    {% endfor %}
+  </div>
+  <span class="muted small">Period for volume, how they pay, invoices and payments to fix · data through {{ as_of|date }}</span>
+  <a class="fix-link{{ ' has-items' if view.fix.total }}" href="#fix"><strong>{{ view.fix.total|int }}</strong> {{ 'payment' if view.fix.total == 1 else 'payments' }} to fix ↓</a>
+</section>
+
+{% set v = view.volume %}
+{% set sm = v.summary %}
+<div class="grid grid-2">
+  <section class="card" aria-labelledby="volume-title">
+    <h2 id="volume-title">Volume and fees</h2>
+    <p class="muted small">Settled payments, {{ v.bucket_kind }}, by funding. Rejected payments add no volume or fees.</p>
+    <div class="chart-scroll">{{ v.chart|safe }}</div>
+    <div class="summary">
+      <div><h3>Payments</h3><div class="big">{{ sm.payments|int }}</div></div>
+      <div><h3>Volume</h3><div class="big" title="MXN {{ sm.volume|mxn_full }}">{{ sm.volume|compact }}</div></div>
+      <div><h3>Avg ticket</h3><div class="big" title="MXN {{ sm.avg_ticket|mxn_full }}">{{ sm.avg_ticket|compact }}</div></div>
+      <div><h3>Fees</h3><div class="big" title="MXN {{ sm.fees|mxn_full }}">{{ sm.fees|compact }}</div></div>
+      <div><h3>Rejected</h3><div class="big">{{ sm.rejected|int }}</div></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="how-title">
+    <h2 id="how-title">How they pay</h2>
+    <p class="muted small">Settled payments in the period, by count and amount.</p>
+    <div class="grid grid-2 tight">
+      {% for title, rows in view.how_they_pay %}{{ distribution_table(title, rows) }}{% endfor %}
+    </div>
+  </section>
+</div>
+
+{% set ob = view.obligations %}
+{% set cv = view.coverage %}
+{% set mt = view.matching %}
+<div class="grid grid-2">
+  <section class="card" aria-labelledby="inv-title">
+    <h2 id="inv-title">Invoices and obligations</h2>
+    <p class="muted small">By issue date, in the period ({{ ob.total|int }} obligations; government ones have an issue date too).</p>
+    {{ obligation_totals("Settlement channel", ob.by_channel) }}
+    <p class="note">“Not known as paid” does not mean unpaid.</p>
+    <p class="chips"><span class="muted small">Type</span>
+      {% for t in ob.by_type %}<span class="chip">{{ t.label|label }} · {{ t.count|int }} · {{ t.amount|mxn }}</span>{% else %}<span class="muted small">none</span>{% endfor %}</p>
+    <p class="chips"><span class="muted small">Source</span>
+      {% for t in ob.by_source %}<span class="chip">{{ t.label|label }} · {{ t.count|int }} · {{ t.amount|mxn }}</span>{% else %}<span class="muted small">none</span>{% endfor %}</p>
+  </section>
+
+  <div class="stack">
+    <section class="card" aria-labelledby="cov-title">
+      <h2 id="cov-title">Data connection</h2>
+      <p class="muted small">{{ cv.rule_text }}</p>
+      <div class="chart-scroll">{{ cv.chart|safe }}</div>
+      <p class="muted small">No record (any source, any status):
+        {% if cv.gaps %}{% for first, last in cv.gaps %}{{ first|date }} – {{ last|date }}{{ '; ' if not loop.last }}{% endfor %}{% else %}none{% endif %}.</p>
+      {% if cv.periods %}
+      <details>
+        <summary>{{ cv.periods|length }} period{{ '' if cv.periods|length == 1 else 's' }}</summary>
+        <table class="data compact">
+          <thead><tr><th scope="col">Source</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Status</th><th scope="col">Reason</th></tr></thead>
+          <tbody>
+            {% for pr in cv.periods %}
+            <tr><td>{{ pr.source }}</td><td>{{ pr.start|date }}</td><td>{{ pr.end|date }}</td><td>{{ pr.status }}</td><td>{{ text(pr.reason) }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </details>
+      {% endif %}
+    </section>
+
+    <section class="card" aria-labelledby="match-title">
+      <h2 id="match-title">Manual matching time</h2>
+      {% if mt.measured %}
+      <div class="summary">
+        <div><h3>Sessions</h3><div class="big">{{ mt.sessions|int }}</div></div>
+        <div><h3>Minutes</h3><div class="big">{{ mt.minutes|int }}</div></div>
+        <div><h3>Avg minutes</h3><div class="big">{{ ('%.1f'|format(mt.mean)) if mt.mean is not none else EMPTY }}</div></div>
+        <div><h3>Payments linked</h3><div class="big">{{ mt.linked|int }}</div></div>
+      </div>
+      {% else %}
+      <p class="empty">Not measured (no analytics consent).</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+<section class="card" aria-labelledby="econ-title">
+  <h2 id="econ-title">Monthly economics</h2>
+  <p class="muted small">Every month in the data; it does not change with the period. Contribution = revenue − costs. MXN.</p>
+  {% if view.economics %}
+  <div class="table-wrap static scroll-short">
+    <table class="data compact">
+      <thead>
+        <tr>
+          <th scope="col">Month</th><th scope="col" class="num">Settled payments</th><th scope="col" class="num">Credit funded</th>
+          <th scope="col" class="num">Payment fees (revenue)</th><th scope="col" class="num">Financing fees (revenue)</th>
+          <th scope="col" class="num">Cost of funds</th><th scope="col" class="num">Provider cost</th><th scope="col" class="num">Support cost</th>
+          <th scope="col" class="num">Contribution</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in view.economics %}
+        <tr>
+          <td>{{ m.month.strftime('%Y-%m') }}</td>
+          <td class="num">{{ m.settled_payments|int }}</td>
+          <td class="num" title="MXN {{ m.credit_funded|mxn_full }}">{{ m.credit_funded|mxn }}</td>
+          <td class="num" title="MXN {{ m.payment_fees|mxn_full }}">{{ m.payment_fees|mxn }}</td>
+          <td class="num" title="MXN {{ m.financing_fees|mxn_full }}">{{ m.financing_fees|mxn }}</td>
+          <td class="num" title="MXN {{ m.cost_of_funds|mxn_full }}">{{ m.cost_of_funds|mxn }}</td>
+          <td class="num" title="MXN {{ m.provider_cost|mxn_full }}">{{ m.provider_cost|mxn }}</td>
+          <td class="num" title="MXN {{ m.support_cost|mxn_full }}">{{ m.support_cost|mxn }}</td>
+          <td class="num" title="MXN {{ m.contribution|mxn_full }}"><strong>{{ m.contribution|mxn }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">No economics rows for this company.</p>
+  {% endif %}
+</section>
+
+{# ---------- Details: the long lists go last ---------- #}
+<h2 class="section-title">Details <span class="muted small">for the selected period</span></h2>
+
+{% set fix = view.fix %}
+<section class="card fix-card" id="fix" aria-labelledby="fix-title">
+  <div class="card-head">
+    <div>
+      <h2 id="fix-title">Payments to fix</h2>
+      <p class="muted small">Settled payments in the period without an AUTO link. Unlinked first, then by amount.</p>
+    </div>
+    <p class="count"><strong>{{ fix.total|int }}</strong> {{ 'payment' if fix.total == 1 else 'payments' }}
+      {% if fix.total %}· <a href="{{ fix_csv_url(c.company_id, view.window) }}">Export CSV</a>{% endif %}</p>
+  </div>
+  {% if fix.rows %}
+  <div class="table-wrap static">
+    <table class="data">
+      <thead>
+        <tr>
+          <th scope="col">Payment</th><th scope="col">Date</th><th scope="col" class="num">Amount (MXN)</th>
+          <th scope="col">Origin</th><th scope="col">Provider</th><th scope="col">Batch</th>
+          <th scope="col">Status</th><th scope="col">Link</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in fix.rows %}
+        <tr>
+          <td class="id">{{ p.payment_id }}</td>
+          <td>{{ p.created_at|date }}</td>
+          <td class="num" title="MXN {{ p.amount|mxn_full }}">{{ p.amount|mxn }}</td>
+          <td>{{ text(p.origin) }}</td>
+          <td>{{ text(p.provider) }}</td>
+          <td>{{ text(p.batch_id) }}</td>
+          <td>{{ p.status }}</td>
+          <td><span class="badge {{ 'badge-lapsed' if p.link_status == 'UNLINKED' else 'badge-insufficient_data' }}">{{ p.link_status }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if fix.pages > 1 %}
+  <nav class="pager" aria-label="Payments to fix pages">
+    {% if fix.page > 1 %}<a href="{{ company_url(c.company_id, back, w=view.window, fp=fix.page - 1) }}#fix">‹ Previous</a>{% endif %}
+    <span>Page {{ fix.page }} of {{ fix.pages }}</span>
+    {% if fix.page < fix.pages %}<a href="{{ company_url(c.company_id, back, w=view.window, fp=fix.page + 1) }}#fix">Next ›</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% else %}
+  <p class="empty">Nothing to fix in this period.</p>
+  {% endif %}
+</section>
+
+<section class="card" aria-labelledby="latest-title">
+  <h2 id="latest-title">Latest {{ ob.recent|length }} obligations</h2>
+  {% if ob.recent %}
+  <div class="table-wrap static">
+    <table class="data compact">
+      <thead><tr><th scope="col">Supplier</th><th scope="col">Issued</th><th scope="col">Due</th><th scope="col" class="num">Amount (MXN)</th><th scope="col">Channel</th></tr></thead>
+      <tbody>
+        {% for o in ob.recent %}
+        <tr>
+          <td>{{ o.supplier }}</td><td>{{ o.issued_at|date }}</td><td>{{ o.due_at|date }}</td>
+          <td class="num" title="MXN {{ o.amount|mxn_full }}">{{ o.amount|mxn }}</td><td>{{ o.channel }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">No obligations issued in this period.</p>
+  {% endif %}
+</section>
+{% endblock %}

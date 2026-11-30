@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}BillPay Review{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css?v={{ static_version() }}">
+  <script src="/static/app.js?v={{ static_version() }}" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">BillPay Review</a>
+      <span class="asof">Data as of {{ as_of|date }}</span>
+    </div>
+  </header>
+  <main class="page">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

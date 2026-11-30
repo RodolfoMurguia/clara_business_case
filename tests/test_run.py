@@ -46,7 +46,7 @@ class EndToEndTest(unittest.TestCase):
 
     def run_app(self, folder):
         return subprocess.run(
-            [sys.executable, RUN_PY, folder],
+            [sys.executable, RUN_PY, folder, "--no-serve"],
             cwd=self.out_dir, capture_output=True, text=True, check=False,
         )
 
@@ -72,7 +72,8 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(by_id["C1"]["contribution_3m_mxn"], "12.00")
 
         self.assertEqual(by_id["C2"]["retention_state"], "LAPSED")
-        self.assertEqual(by_id["C2"]["billpay_share_3m"], "")
+        # C2 has two OUTSIDE obligations and no BILLPAY one: 0 of 200 -> 0.000
+        self.assertEqual(by_id["C2"]["billpay_share_3m"], "0.000")
         self.assertEqual(by_id["C2"]["not_auto_matched_share_3m"], "1.000")
         self.assertEqual(by_id["C2"]["contribution_3m_mxn"], "0.00")
 
@@ -142,3 +143,56 @@ class LoadValidationTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ServeModeValidationTest(unittest.TestCase):
+    """Data problems must stop run.py before any server starts."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.out_dir = os.path.join(self._tmp.name, "out")
+        os.makedirs(self.out_dir)
+        self.data_dir = write_folder(os.path.join(self._tmp.name, "data"), {"companies.csv": [company("C1")]})
+
+    def run_app(self, *flags):
+        # A hang here would mean a server was started, so the timeout is part of the test.
+        return subprocess.run(
+            [sys.executable, RUN_PY, self.data_dir, *flags],
+            cwd=self.out_dir, capture_output=True, text=True, timeout=60, check=False,
+        )
+
+    def drop_column(self, name, column):
+        path = os.path.join(self.data_dir, name)
+        with open(path, newline="", encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh))
+        headers = [h for h in HEADERS[name] if h != column]
+        with open(path, "w", newline="", encoding="utf-8") as fh:
+            writer = csv.DictWriter(fh, fieldnames=headers, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(rows)
+
+    def test_missing_file_does_not_start_the_server(self):
+        os.remove(os.path.join(self.data_dir, "payments.csv"))
+        result = self.run_app("--no-browser")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("payments.csv", result.stderr)
+        self.assertNotIn("Dashboard:", result.stdout)
+        self.assertFalse(os.path.exists(os.path.join(self.out_dir, "company_review.csv")))
+
+    def test_column_only_the_web_uses_stops_serve_mode_but_not_the_csv(self):
+        self.drop_column("companies.csv", "offer_code")
+        served = self.run_app("--no-browser")
+        self.assertNotEqual(served.returncode, 0)
+        self.assertIn("companies.csv", served.stderr)
+        self.assertIn("offer_code", served.stderr)
+        self.assertNotIn("Dashboard:", served.stdout)
+        csv_only = self.run_app("--no-serve")
+        self.assertEqual(csv_only.returncode, 0, csv_only.stderr)
+        self.assertTrue(os.path.exists(os.path.join(self.out_dir, "company_review.csv")))
+
+    def test_no_serve_exits_with_code_zero_and_prints_the_path_and_counts(self):
+        result = self.run_app("--no-serve")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("company_review.csv", result.stdout)
+        self.assertIn("IMMATURE:", result.stdout)
