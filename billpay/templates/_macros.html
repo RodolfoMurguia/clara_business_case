@@ -19,36 +19,31 @@
 </label>
 {%- endmacro %}
 
-{# One "how they pay" table: value, count, amount and a bar for the share of the amount. #}
+{# One "how they pay" table: value, count, amount and share of the amount. #}
 {% macro distribution_table(title, rows) -%}
 <div>
   <h3>{{ title }}</h3>
-  <div class="table-wrap static">
-    <table class="data compact">
-      <thead>
-        <tr><th scope="col">{{ title }}</th><th scope="col" class="num">Payments</th><th scope="col" class="num">Amount (MXN)</th><th scope="col">Share of amount</th></tr>
-      </thead>
-      <tbody>
-        {% for r in rows %}
-        <tr>
-          <td>{{ r.value }}</td>
-          <td class="num">{{ r.count|int }}</td>
-          <td class="num" title="MXN {{ r.amount|mxn_full }}">{{ r.amount|mxn }}</td>
-          <td><span class="share-bar" title="{{ r.share|pct }} of the amount"><span style="width: {{ ((r.share * 100)|round(1)) if r.share else 0 }}%"></span></span> <span class="small muted">{{ r.share|pct }}</span></td>
-        </tr>
-        {% else %}
-        <tr><td colspan="4" class="empty">No settled payments in this period.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  <table class="data compact">
+    <thead><tr><th scope="col">{{ title }}</th><th scope="col" class="num" title="Payments">#</th><th scope="col" class="num">MXN</th><th scope="col" class="num">%</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td class="wrap">{{ r.value|label }}</td>
+        <td class="num">{{ r.count|int }}</td>
+        <td class="num" title="MXN {{ r.amount|mxn_full }}">{{ r.amount|mxn }}</td>
+        <td class="num">{{ r.share|pct }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="empty">None in this period.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
 </div>
 {%- endmacro %}
 
 {# Totals of obligations by one dimension. #}
 {% macro obligation_totals(title, rows) -%}
 <div>
-  <h3>{{ title }}</h3>
   <div class="table-wrap static">
     <table class="data compact">
       <thead><tr><th scope="col">{{ title }}</th><th scope="col" class="num">Obligations</th><th scope="col" class="num">Amount (MXN)</th></tr></thead>

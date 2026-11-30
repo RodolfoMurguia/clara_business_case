@@ -317,13 +317,15 @@ class PageTest(unittest.TestCase):
     def tearDownClass(cls):
         cls._tmp.cleanup()
 
-    def test_detail_page_has_every_block_in_priority_order(self):
+    def test_detail_page_has_the_summary_first_and_the_long_lists_last(self):
         status, _, html = get_text(self.app, "/company/V1")
         self.assertEqual(status, 200)
-        order = ["Why this state", "Review columns", "Payments to fix", "Volume and fees", "How they pay",
-                 "Invoices and obligations", "Data connection", "Manual matching time", "Monthly economics"]
-        positions = [html.index(f">{title}<") for title in order]
+        order = ["Why this state", "Review columns", "Volume and fees", "How they pay",
+                 "Invoices and obligations", "Data connection", "Manual matching time", "Monthly economics",
+                 "Details", "Payments to fix", "Latest "]
+        positions = [html.index(f">{title}") for title in order]
         self.assertEqual(positions, sorted(positions))
+        self.assertIn('href="#fix"', html)  # shortcut to the list at the bottom
         self.assertIn("does not mean unpaid", html)
         for svg in re.findall(r"<svg.*?</svg>", html, re.S):
             parse(svg)

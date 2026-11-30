@@ -55,8 +55,8 @@ def stacked_bars(chart_id, title, buckets, series, empty_message):
     buckets: [{"label": short x label, "title": full period name, "values": {series key: cents}}]
     series: [(key, legend label, color)]. Periods without payments stay in the chart as zero.
     """
-    width, height = 720, 280
-    left, right, top, bottom = 58, 12, 34, 36
+    width, height = 600, 230
+    left, right, top, bottom = 54, 10, 32, 32
     plot_w, plot_h = width - left - right, height - top - bottom
     totals = [sum(b["values"].values()) for b in buckets]
     max_pesos = max(totals, default=0) / 100
@@ -114,7 +114,7 @@ def hbar_chart(chart_id, title, items):
 
     items: [(label, numerator, denominator)]. A zero denominator shows a dash and no bar.
     """
-    width, label_w, bar_w, row_h, top = 560, 124, 290, 30, 22
+    width, label_w, bar_w, row_h, top = 520, 112, 250, 28, 20
     height = top + max(len(items), 1) * row_h + 6
     parts = []
     for i, pct in enumerate((0, 50, 100)):
@@ -143,7 +143,7 @@ def coverage_timeline(chart_id, title, lanes, start, end, rule_from, rule_until)
     lanes: [{"label": source, "periods": [{"start", "end" (inclusive), "status", "reason"}]}]
     Days with no record in a lane stay hatched. start/end are the first and last day shown.
     """
-    width, left, right, top, lane_h, lane_gap = 720, 96, 12, 40, 22, 10
+    width, left, right, top, lane_h, lane_gap = 600, 84, 10, 40, 20, 10
     lanes = lanes or [{"label": "No records", "periods": []}]
     total_days = (end - start).days + 1
     plot_w = width - left - right

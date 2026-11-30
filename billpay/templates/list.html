@@ -18,24 +18,12 @@
   </div>
 </section>
 
-<section class="grid grid-2" aria-label="LAPSED comparisons">
-  <div class="card">
-    <h2>LAPSED by company size</h2>
-    <p class="muted small">LAPSED companies ÷ companies that are not IMMATURE.</p>
-    <div class="chart-scroll">{{ view.lapsed_charts.size|safe }}</div>
-  </div>
-  <div class="card">
-    <h2>LAPSED with and without an offer</h2>
-    <p class="muted small">LAPSED companies ÷ companies that are not IMMATURE.</p>
-    <div class="chart-scroll">{{ view.lapsed_charts.offer|safe }}</div>
-  </div>
-</section>
-
+<div class="grid grid-2">
 <section class="card focus" aria-labelledby="focus-title">
   <div class="card-head">
     <div>
       <h2 id="focus-title">Linking focus</h2>
-      <p class="muted">ACTIVE companies where at least {{ f.threshold }}% of their settled payments created Apr–Jun 2026 were not auto-matched.</p>
+      <p class="muted small">ACTIVE companies with at least {{ f.threshold }}% of their Apr–Jun 2026 settled payments not auto-matched.</p>
     </div>
     <div class="segmented" role="group" aria-label="Threshold">
       {% for t in view.thresholds %}
@@ -53,6 +41,16 @@
   <p class="muted small">Threshold is our assumption, not part of the case.</p>
   <p><a class="button button-primary" href="{{ list_url(DEFAULTS, state='ACTIVE', focus='1', th=p.th) }}">Show these companies in the table</a></p>
 </section>
+
+<section class="card" aria-labelledby="lapsed-title">
+  <h2 id="lapsed-title">Where LAPSED concentrates</h2>
+  <p class="muted small">LAPSED companies ÷ companies that are not IMMATURE.</p>
+  <h3>LAPSED by company size</h3>
+  <div class="chart-scroll">{{ view.lapsed_charts.size|safe }}</div>
+  <h3>LAPSED with and without an offer</h3>
+  <div class="chart-scroll">{{ view.lapsed_charts.offer|safe }}</div>
+</section>
+</div>
 
 <section class="card" aria-labelledby="table-title">
   <div class="card-head">
@@ -74,13 +72,13 @@
     <label>Company id
       <input type="search" name="q" value="{{ p.q }}" maxlength="40" placeholder="e.g. CMP-10001">
     </label>
-    <label class="check">
-      <input type="checkbox" name="focus" value="1" {% if p.focus == '1' %}checked{% endif %}>
-      Linking focus only (≥ {{ p.th }}%)
-    </label>
     <input type="hidden" name="th" value="{{ p.th }}">
     {% if p.sort %}<input type="hidden" name="sort" value="{{ p.sort }}"><input type="hidden" name="dir" value="{{ p.dir }}">{% endif %}
     <div class="filter-actions">
+      <label class="check">
+      <input type="checkbox" name="focus" value="1" {% if p.focus == '1' %}checked{% endif %}>
+      Linking focus only (≥ {{ p.th }}%)
+    </label>
       <button type="submit" class="button-primary">Apply</button>
       <a class="button" href="{{ list_url(DEFAULTS, state='ALL') }}">Clear filters</a>
     </div>
