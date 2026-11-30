@@ -1,20 +1,12 @@
-annotated-doc==0.0.7
-annotated-types==0.8.0
-anyio==4.16.0
-click==8.5.1
-fastapi==0.165.0
-h11==0.16.0
-idna==3.20
-Jinja2==3.1.6
-MarkupSafe==3.0.4
-numpy==2.5.5
-opentelemetry-api==1.45.2
-pandas==3.1.1
-pydantic==2.14.4
-pydantic_core==2.50.5
-python-dateutil==4.0.0
-starlette==1.10.0
-typing-inspection==0.4.5
-typing_extensions==4.16.0
-tzdata==2026.6
-uvicorn==0.55.0
+# Universal: Python 3.9 o superior.
+# Solo se listan las dependencias directas. pip elige para cada version de Python
+# las versiones transitivas (numpy, starlette, pydantic, etc.) que si tienen wheel,
+# asi no se rompe la instalacion en 3.9 o 3.10.
+
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+Jinja2>=3.1,<4
+
+# pandas 3 exige Python 3.11+. En 3.9 y 3.10 se usa pandas 2.2/2.3.
+pandas>=2.2.2,<2.4 ; python_version < "3.11"
+pandas>=2.2.2,<4 ; python_version >= "3.11"
