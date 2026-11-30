@@ -7,3 +7,14 @@
 {% macro text(value) -%}
 {{ value if value else EMPTY }}
 {%- endmacro %}
+
+{# A labelled <select>. options is a list of (value, label) pairs. #}
+{% macro select_filter(name, label, options, current) -%}
+<label>{{ label }}
+  <select name="{{ name }}">
+    {% for value, option_label in options %}
+    <option value="{{ value }}" {% if value == current %}selected{% endif %}>{{ option_label }}</option>
+    {% endfor %}
+  </select>
+</label>
+{%- endmacro %}

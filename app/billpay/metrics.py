@@ -4,6 +4,7 @@ The five review columns always come from review.py. Nothing here recomputes them
 """
 import csv
 import io
+import re
 from collections import Counter
 from decimal import Decimal
 from urllib.parse import parse_qsl
@@ -84,6 +85,7 @@ class Data:
             for review in review_rows
         ]
         self.row_by_id = {row["company_id"]: row for row in self.rows}
+        self.options = filter_options(self.rows)
 
 
 def quarter_payment_stats(payments):
@@ -133,19 +135,64 @@ def share_or_none(text):
     return Decimal(text) if text else None
 
 
-# ---------- list: parameters, order, pages ----------
+# ---------- list: parameters, filters, order, pages ----------
 
-def parse_list_params(query):
+# Default of every list parameter. Links leave out parameters that equal their default.
+DEFAULTS = {
+    "state": "ACTIVE", "size": "ALL", "erp": "ALL", "channel": "ALL", "provider": "ALL",
+    "offer": "ALL", "th": config.DEFAULT_THRESHOLD, "focus": "0", "q": "",
+    "sort": None, "dir": "desc", "page": 1,
+}
+SEARCH_MAX = 40
+
+
+def filter_options(rows):
+    """Values offered by the size, ERP, channel and provider filters (taken from the data)."""
+    def distinct(field):
+        return sorted({r[field] for r in rows if r[field]})
+
+    return {
+        "size": sorted(distinct("size"), key=_size_key),
+        "erp": distinct("erp"),
+        "channel": distinct("channel"),
+        "provider": distinct("provider"),
+    }
+
+
+def _size_key(band):
+    """Order employee bands by their first number: 1-10, 11-50, 51-250, 251+."""
+    match = re.match(r"\d+", band)
+    return (int(match.group()) if match else 10 ** 9, band)
+
+
+def parse_list_params(query, options):
     """Read the list URL parameters. Anything invalid falls back to its default."""
-    state = query.get("state")
-    if state != "ALL" and state not in RETENTION_STATES:
-        state = "ACTIVE"
+    def choice(key, allowed):
+        value = query.get(key)
+        return value if value in allowed else DEFAULTS[key]
+
+    params = {
+        "state": choice("state", ["ALL"] + RETENTION_STATES),
+        "size": choice("size", ["ALL"] + options["size"]),
+        "erp": choice("erp", ["ALL"] + options["erp"]),
+        "channel": choice("channel", ["ALL"] + options["channel"]),
+        "provider": choice("provider", ["ALL"] + options["provider"]),
+        "offer": choice("offer", ["ALL", "yes", "no"]),
+        "focus": choice("focus", ["0", "1"]),
+        "q": (query.get("q") or "").strip()[:SEARCH_MAX],
+    }
+    try:
+        threshold = int(query.get("th"))
+    except (TypeError, ValueError):
+        threshold = None
+    params["th"] = threshold if threshold in config.THRESHOLDS else DEFAULTS["th"]
+
     sort = query.get("sort")
-    if sort not in SORT_FIELDS:
-        sort = None
-    default_dir = "asc" if sort and SORT_FIELDS[sort][1] == "text" else "desc"
-    direction = query.get("dir") if query.get("dir") in ("asc", "desc") else default_dir
-    return {"state": state, "sort": sort, "dir": direction, "page": parse_page(query.get("page"))}
+    params["sort"] = sort if sort in SORT_FIELDS else None
+    default_dir = "asc" if params["sort"] and SORT_FIELDS[params["sort"]][1] == "text" else "desc"
+    params["dir"] = query.get("dir") if query.get("dir") in ("asc", "desc") else default_dir
+    params["page"] = parse_page(query.get("page"))
+    return params
 
 
 def parse_page(text):
@@ -153,6 +200,61 @@ def parse_page(text):
         return max(1, int(text))
     except (TypeError, ValueError):
         return 1
+
+
+def in_focus(row, threshold):
+    """ACTIVE company whose not-auto share (the review column) is at least the threshold."""
+    share = row["not_auto_share"]
+    return row["state"] == "ACTIVE" and share is not None and share >= threshold
+
+
+def filter_rows(rows, params):
+    """Apply the list filters. All filters must match."""
+    threshold = Decimal(params["th"]) / 100
+    needle = params["q"].lower()
+    kept = []
+    for r in rows:
+        if params["state"] != "ALL" and r["state"] != params["state"]:
+            continue
+        if params["size"] != "ALL" and r["size"] != params["size"]:
+            continue
+        if params["erp"] != "ALL" and r["erp"] != params["erp"]:
+            continue
+        if params["channel"] != "ALL" and r["channel"] != params["channel"]:
+            continue
+        if params["provider"] != "ALL" and r["provider"] != params["provider"]:
+            continue
+        if params["offer"] == "yes" and not r["has_offer"]:
+            continue
+        if params["offer"] == "no" and r["has_offer"]:
+            continue
+        if needle and needle not in r["company_id"].lower():
+            continue
+        if params["focus"] == "1" and not in_focus(r, threshold):
+            continue
+        kept.append(r)
+    return kept
+
+
+def focus_summary(rows, threshold_percent):
+    """Linking focus: ACTIVE companies whose not-auto share is at least the threshold.
+
+    Always computed over all ACTIVE companies, whatever the table filters are.
+    """
+    threshold = Decimal(threshold_percent) / 100
+    active = [r for r in rows if r["state"] == "ACTIVE"]
+    group = [r for r in active if in_focus(r, threshold)]
+    group_contribution = sum(r["contribution"] for r in group)
+    active_contribution = sum(r["contribution"] for r in active)
+    return {
+        "threshold": threshold_percent,
+        "companies": len(group),
+        "contribution": group_contribution,
+        "share_of_active_contribution": (
+            Decimal(group_contribution) / Decimal(active_contribution) if active_contribution else None
+        ),
+        "not_auto_payments": sum(r["not_auto_count"] for r in group),
+    }
 
 
 def sort_rows(rows, sort, direction):
@@ -181,11 +283,16 @@ def paginate(rows, page, size):
     return rows[(page - 1) * size: page * size], page, pages
 
 
+def filtered_sorted_rows(data, query):
+    """Rows matching the URL filters, in the URL order. Returns (rows, sanitized params)."""
+    params = parse_list_params(query, data.options)
+    rows = sort_rows(filter_rows(data.rows, params), params["sort"], params["dir"])
+    return rows, params
+
+
 def list_view(data, query):
     """Everything list.html needs."""
-    params = parse_list_params(query)
-    rows = [r for r in data.rows if params["state"] == "ALL" or r["state"] == params["state"]]
-    rows = sort_rows(rows, params["sort"], params["dir"])
+    rows, params = filtered_sorted_rows(data, query)
     page_rows, page, pages = paginate(rows, params["page"], config.LIST_PAGE_SIZE)
     params["page"] = page
     return {
@@ -195,9 +302,37 @@ def list_view(data, query):
         "page": page,
         "pages": pages,
         "columns": COLUMNS,
-        "states": RETENTION_STATES,
+        "state_options": [(state, state) for state in RETENTION_STATES],
+        "size_options": [(v, v) for v in data.options["size"]],
+        "erp_options": [(v, v) for v in data.options["erp"]],
+        "channel_options": [(v, v) for v in data.options["channel"]],
+        "provider_options": [(v, v) for v in data.options["provider"]],
+        "thresholds": config.THRESHOLDS,
+        "focus": focus_summary(data.rows, params["th"]),
         "as_of": data.as_of,
     }
+
+
+LIST_HEADER = [
+    "company_id", "state", "size", "industry", "erp", "main_provider", "volume_apr_jun_mxn",
+    "not_auto_count", "not_auto_share", "billpay_share", "contribution_apr_jun_mxn",
+]
+
+
+def list_csv(rows):
+    """All given rows as plain CSV (dot decimals, no thousands separators), in the given order."""
+    def plain(value):
+        return "" if value is None else value
+
+    return to_csv(LIST_HEADER, [
+        [
+            r["company_id"], r["state"], r["size"], r["industry"], r["erp"], plain(r["provider"]),
+            "" if r["volume"] is None else format_money(r["volume"]),
+            plain(r["not_auto_count"]), plain(r["not_auto_share"]), plain(r["billpay_share"]),
+            format_money(r["contribution"]),
+        ]
+        for r in rows
+    ])
 
 
 # ---------- time windows ----------
@@ -293,7 +428,7 @@ def company_detail(data, company_id, query):
         "window": window,
         "windows": [(key, label) for key, (label, _, _) in config.WINDOWS.items()],
         "fix": {"rows": page_rows, "total": len(fix_rows), "page": page, "pages": pages},
-        "back_params": parse_list_params(parse_from(query.get("from"))),
+        "back_params": parse_list_params(parse_from(query.get("from")), data.options),
     }
 
 

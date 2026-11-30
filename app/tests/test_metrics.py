@@ -5,6 +5,7 @@ import unittest
 
 from billpay.load import load_tables
 from billpay.metrics import (
+    DEFAULTS,
     list_view,
     paginate,
     parse_list_params,
@@ -21,6 +22,9 @@ from tests.support import (
     make_data,
     write_folder,
 )
+
+
+OPTIONS = {"size": ["1-10", "11-50"], "erp": ["NONE"], "channel": ["SALES"], "provider": ["PROV_A"]}
 
 
 class TempDirCase(unittest.TestCase):
@@ -152,13 +156,14 @@ class SortAndPagesTest(unittest.TestCase):
         self.assertEqual(ordered, ["C3", "C1", "C2"])
 
     def test_invalid_parameters_fall_back_to_defaults(self):
-        params = parse_list_params({"state": "BOGUS", "sort": "nope", "dir": "up", "page": "zzz"})
-        self.assertEqual(params, {"state": "ACTIVE", "sort": None, "dir": "desc", "page": 1})
+        params = parse_list_params({"state": "BOGUS", "sort": "nope", "dir": "up", "page": "zzz"}, OPTIONS)
+        self.assertEqual(params, dict(DEFAULTS))
 
     def test_valid_parameters_are_kept(self):
-        params = parse_list_params({"state": "LAPSED", "sort": "industry", "page": "3"})
-        self.assertEqual(params, {"state": "LAPSED", "sort": "industry", "dir": "asc", "page": 3})
-        self.assertEqual(parse_list_params({"state": "ALL", "sort": "volume"})["dir"], "desc")
+        params = parse_list_params({"state": "LAPSED", "sort": "industry", "page": "3"}, OPTIONS)
+        self.assertEqual(params["state"], "LAPSED")
+        self.assertEqual((params["sort"], params["dir"], params["page"]), ("industry", "asc", 3))
+        self.assertEqual(parse_list_params({"state": "ALL", "sort": "volume"}, OPTIONS)["dir"], "desc")
 
     def test_paginate_clamps_the_page(self):
         rows = list(range(120))

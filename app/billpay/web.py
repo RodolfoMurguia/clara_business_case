@@ -17,15 +17,37 @@ from billpay import fmt, metrics
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def list_pairs(params):
+    """The list parameters that differ from their default, in a stable order.
+
+    The sort direction is kept whenever a sort column is set (its default depends on the column).
+    """
+    pairs = []
+    for key, default in metrics.DEFAULTS.items():
+        value = params.get(key)
+        if value is None:
+            continue
+        if key == "dir":
+            if params.get("sort") is not None:
+                pairs.append((key, value))
+        elif value != default:
+            pairs.append((key, value))
+    return pairs
+
+
 def list_url(params, **changes):
     """URL of the list page with the current parameters, changed by `changes`.
 
-    A change set to None removes that parameter.
+    A change set to None removes that parameter (it goes back to its default).
     """
     merged = dict(params)
     merged.update(changes)
-    pairs = [(key, value) for key, value in merged.items() if value is not None]
-    return "/?" + urlencode(pairs)
+    return "/?" + urlencode(list_pairs(merged))
+
+
+def export_url(params):
+    """CSV export of the current filters and order: every page, not just the visible one."""
+    return "/export.csv?" + urlencode(list_pairs(dict(params, page=1)))
 
 
 def company_url(company_id, list_params=None, **extra):
@@ -33,8 +55,7 @@ def company_url(company_id, list_params=None, **extra):
     so the Back link can restore the same filters. Extra values set to None are dropped."""
     query = [(key, value) for key, value in extra.items() if value is not None]
     if list_params is not None:
-        carried = urlencode([(k, v) for k, v in list_params.items() if v is not None])
-        query.append(("from", carried))
+        query.append(("from", urlencode(list_pairs(list_params))))
     url = "/company/" + quote(company_id, safe="")
     return url + ("?" + urlencode(query) if query else "")
 
@@ -57,12 +78,21 @@ def create_app(data):
         "compact": fmt.fmt_compact_mxn,
         "pct": fmt.fmt_pct,
     })
-    templates.env.globals.update({"as_of": data.as_of, "list_url": list_url, "company_url": company_url, "fix_csv_url": fix_csv_url, "EMPTY": fmt.EMPTY})
+    templates.env.globals.update({"as_of": data.as_of, "list_url": list_url, "export_url": export_url, "company_url": company_url, "DEFAULTS": metrics.DEFAULTS, "fix_csv_url": fix_csv_url, "EMPTY": fmt.EMPTY})
 
     @app.get("/")
     def list_page(request: Request):
         view = metrics.list_view(data, request.query_params)
         return templates.TemplateResponse(request, "list.html", {"view": view})
+
+    @app.get("/export.csv")
+    def list_export(request: Request):
+        rows, _ = metrics.filtered_sorted_rows(data, request.query_params)
+        return Response(
+            metrics.list_csv(rows),
+            media_type="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="company_list.csv"'},
+        )
 
     @app.get("/company/{company_id}")
     def company_page(request: Request, company_id: str):

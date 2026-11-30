@@ -1,17 +1,64 @@
 {% extends "base.html" %}
-{% from "_macros.html" import badge, text %}
+{% from "_macros.html" import badge, text, select_filter %}
 {% block title %}BillPay Review{% endblock %}
 {% block content %}
 {% set p = view.params %}
+{% set f = view.focus %}
+
+<section class="card focus" aria-labelledby="focus-title">
+  <div class="card-head">
+    <div>
+      <h2 id="focus-title">Linking focus</h2>
+      <p class="muted">ACTIVE companies where at least {{ f.threshold }}% of their settled payments created Apr–Jun 2026 were not auto-matched.</p>
+    </div>
+    <div class="segmented" role="group" aria-label="Threshold">
+      {% for t in view.thresholds %}
+        {% if t == p.th %}<span class="on" aria-current="true">{{ t }}%</span>
+        {% else %}<a href="{{ list_url(p, th=t, page=None) }}">{{ t }}%</a>{% endif %}
+      {% endfor %}
+    </div>
+  </div>
+  <div class="focus-numbers">
+    <div><h3>Companies</h3><div class="big">{{ f.companies|int }}</div></div>
+    <div><h3>Contribution Apr–Jun</h3><div class="big" title="MXN {{ f.contribution|mxn_full }}">{{ f.contribution|compact }}</div></div>
+    <div><h3>Of all ACTIVE contribution</h3><div class="big">{{ f.share_of_active_contribution|pct }}</div></div>
+    <div><h3>Not auto-matched payments Apr–Jun</h3><div class="big">{{ f.not_auto_payments|int }}</div></div>
+  </div>
+  <p class="muted small">Threshold is our assumption, not part of the case.</p>
+  <p><a class="button button-primary" href="{{ list_url(DEFAULTS, state='ACTIVE', focus='1', th=p.th) }}">Show these companies in the table</a></p>
+</section>
 
 <section class="card" aria-labelledby="table-title">
   <div class="card-head">
     <div>
       <h1 id="table-title">Who to call first</h1>
-      <p class="muted">Companies ordered by payments that were not auto-matched, then by contribution.</p>
+      <p class="muted">Ordered by payments that were not auto-matched, then by contribution.</p>
     </div>
-    <p class="count"><strong>{{ view.total|int }}</strong> companies</p>
+    <p class="count"><strong>{{ view.total|int }}</strong> companies
+      {% if view.total %}· <a href="{{ export_url(p) }}">Export CSV</a>{% endif %}</p>
   </div>
+
+  <form class="filters" method="get" action="/" data-autosubmit>
+    {{ select_filter("state", "State", [("ALL", "All states")] + view.state_options, p.state) }}
+    {{ select_filter("size", "Size", [("ALL", "All sizes")] + view.size_options, p.size) }}
+    {{ select_filter("erp", "ERP", [("ALL", "All ERPs")] + view.erp_options, p.erp) }}
+    {{ select_filter("channel", "Channel", [("ALL", "All channels")] + view.channel_options, p.channel) }}
+    {{ select_filter("provider", "Main provider", [("ALL", "All providers")] + view.provider_options, p.provider) }}
+    {{ select_filter("offer", "Offer", [("ALL", "Any"), ("yes", "With offer"), ("no", "Without offer")], p.offer) }}
+    <label>Company id
+      <input type="search" name="q" value="{{ p.q }}" maxlength="40" placeholder="e.g. CMP-10001">
+    </label>
+    <label class="check">
+      <input type="checkbox" name="focus" value="1" {% if p.focus == '1' %}checked{% endif %}>
+      Linking focus only (≥ {{ p.th }}%)
+    </label>
+    <input type="hidden" name="th" value="{{ p.th }}">
+    {% if p.sort %}<input type="hidden" name="sort" value="{{ p.sort }}"><input type="hidden" name="dir" value="{{ p.dir }}">{% endif %}
+    <div class="filter-actions">
+      <button type="submit" class="button-primary">Apply</button>
+      <a class="button" href="{{ list_url(DEFAULTS, state='ALL') }}">Clear filters</a>
+    </div>
+  </form>
 
   {% if view.rows %}
   <div class="table-wrap">
@@ -56,7 +103,7 @@
   </nav>
   {% endif %}
   {% else %}
-  <p class="empty">No companies match.</p>
+  <p class="empty">No companies match these filters. <a href="{{ list_url(DEFAULTS, state='ALL') }}">Clear filters</a></p>
   {% endif %}
 </section>
 {% endblock %}

@@ -1,9 +1,9 @@
 // Minimal helpers. The app works without this file.
 (function () {
-  // Submit a filter form as soon as a select changes.
-  document.querySelectorAll("form[data-autosubmit] select").forEach(function (select) {
-    select.addEventListener("change", function () {
-      select.form.submit();
+  // Submit a filter form as soon as a select or checkbox changes.
+  document.querySelectorAll("form[data-autosubmit] select, form[data-autosubmit] input[type=checkbox]").forEach(function (field) {
+    field.addEventListener("change", function () {
+      field.form.submit();
     });
   });
 

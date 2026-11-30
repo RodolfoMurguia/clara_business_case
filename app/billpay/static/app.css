@@ -91,6 +91,8 @@ table.data tbody tr:last-child td { border-bottom: 0; }
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 12px; align-items: end; margin-bottom: 12px; }
 .filters label { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
 .filters select, .filters input[type=search] { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text); min-width: 0; width: 100%; }
+.filters label.check { display: flex; align-items: center; gap: 6px; color: var(--text); font-size: 14px; padding-bottom: 6px; }
+.filters label.check input { width: auto; }
 .filter-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* Focus card */
