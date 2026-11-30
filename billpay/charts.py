@@ -84,7 +84,7 @@ def stacked_bars(chart_id, title, buckets, series, empty_message):
     if n:
         slot = plot_w / n
         bar_w = min(slot * 0.72, 56)
-        every = max(1, math.ceil(n / 10))
+        every = max(1, math.ceil(n / 8))  # at most about 8 labels, so they never touch
         for i, bucket in enumerate(buckets):
             slot_x = left + slot * i
             bar_x = slot_x + (slot - bar_w) / 2

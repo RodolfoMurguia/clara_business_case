@@ -32,12 +32,12 @@
       {% endfor %}
     </div>
   </div>
-  <div class="focus-numbers">
-    <div><h3>Companies</h3><div class="big">{{ f.companies|int }}</div></div>
-    <div><h3>Contribution Apr–Jun</h3><div class="big" title="MXN {{ f.contribution|mxn_full }}">{{ f.contribution|compact }}</div></div>
-    <div><h3>Of all ACTIVE contribution</h3><div class="big">{{ f.share_of_active_contribution|pct }}</div></div>
-    <div><h3>Not auto-matched payments Apr–Jun</h3><div class="big">{{ f.not_auto_payments|int }}</div></div>
-  </div>
+  <table class="plain">
+    <tr><th scope="row">Companies</th><td>{{ f.companies|int }}</td></tr>
+    <tr><th scope="row">Contribution Apr–Jun</th><td title="MXN {{ f.contribution|mxn_full }}">{{ f.contribution|compact }}</td></tr>
+    <tr><th scope="row">Of all ACTIVE contribution</th><td>{{ f.share_of_active_contribution|pct }}</td></tr>
+    <tr><th scope="row">Not auto-matched payments Apr–Jun</th><td>{{ f.not_auto_payments|int }}</td></tr>
+  </table>
   <p class="muted small">Threshold is our assumption, not part of the case.</p>
   <p><a class="button button-primary" href="{{ list_url(DEFAULTS, state='ACTIVE', focus='1', th=p.th) }}">Show these companies in the table</a></p>
 </section>

@@ -77,9 +77,9 @@
     <div class="chart-scroll">{{ v.chart|safe }}</div>
     <div class="summary">
       <div><h3>Payments</h3><div class="big">{{ sm.payments|int }}</div></div>
-      <div><h3>Volume (MXN)</h3><div class="big" title="MXN {{ sm.volume|mxn_full }}">{{ sm.volume|mxn }}</div></div>
-      <div><h3>Avg ticket</h3><div class="big" title="MXN {{ sm.avg_ticket|mxn_full }}">{{ sm.avg_ticket|mxn }}</div></div>
-      <div><h3>Fees (MXN)</h3><div class="big" title="MXN {{ sm.fees|mxn_full }}">{{ sm.fees|mxn }}</div></div>
+      <div><h3>Volume</h3><div class="big" title="MXN {{ sm.volume|mxn_full }}">{{ sm.volume|compact }}</div></div>
+      <div><h3>Avg ticket</h3><div class="big" title="MXN {{ sm.avg_ticket|mxn_full }}">{{ sm.avg_ticket|compact }}</div></div>
+      <div><h3>Fees</h3><div class="big" title="MXN {{ sm.fees|mxn_full }}">{{ sm.fees|compact }}</div></div>
       <div><h3>Rejected</h3><div class="big">{{ sm.rejected|int }}</div></div>
     </div>
   </section>

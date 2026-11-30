@@ -15,6 +15,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from billpay import fmt, metrics
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+STATIC_DIR = os.path.join(HERE, "static")
+
+
+def static_version():
+    """Changes whenever a static file changes, so browsers reload CSS and JS after an update."""
+    return str(int(max(os.path.getmtime(os.path.join(STATIC_DIR, f)) for f in os.listdir(STATIC_DIR))))
 
 
 def list_pairs(params):
@@ -67,7 +73,7 @@ def fix_csv_url(company_id, window):
 def create_app(data):
     # The automatic API docs pages load their assets from a CDN, so they are turned off.
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
     templates.env.filters.update({
@@ -79,7 +85,7 @@ def create_app(data):
         "pct": fmt.fmt_pct,
         "label": fmt.fmt_label,
     })
-    templates.env.globals.update({"as_of": data.as_of, "list_url": list_url, "export_url": export_url, "company_url": company_url, "DEFAULTS": metrics.DEFAULTS, "fix_csv_url": fix_csv_url, "EMPTY": fmt.EMPTY})
+    templates.env.globals.update({"as_of": data.as_of, "list_url": list_url, "export_url": export_url, "company_url": company_url, "DEFAULTS": metrics.DEFAULTS, "fix_csv_url": fix_csv_url, "static_version": static_version, "EMPTY": fmt.EMPTY})
 
     @app.get("/")
     def list_page(request: Request):
