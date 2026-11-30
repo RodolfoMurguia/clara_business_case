@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Start BillPay Review.
 #   ./start.sh <data_folder> [--no-serve] [--no-browser] [--port N]
-# The first run creates .venv and installs requirements.txt (needs network, once).
+# The first run creates .venv in the repository root and installs app/requirements.txt
+# (needs network, once).
 set -eu
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VENV="$APP_DIR/.venv"
+VENV="$(dirname "$APP_DIR")/.venv"   # one virtualenv, in the repository root
 DONE_MARK="$VENV/.install-complete"
 
 if [ "$#" -lt 1 ]; then

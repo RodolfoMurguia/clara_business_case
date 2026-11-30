@@ -14,7 +14,7 @@ not-auto-matched share and contribution for Apr–Jun 2026).
 # or: cd app && ./start.sh ../data
 ```
 
-The first run creates `app/.venv` and installs `requirements.txt`. The browser opens when the
+The first run creates `.venv` in the repository root and installs `app/requirements.txt`. The browser opens when the
 server answers. Press Ctrl+C to stop.
 
 Only the CSV (no web server), with dependencies already installed:
@@ -35,7 +35,7 @@ with a non-zero code before any server starts. Use any folder with the same file
 ## Tests
 
 ```sh
-cd app && .venv/bin/python -m unittest
+cd app && ../.venv/bin/python -m unittest
 ```
 
 Tests use small synthetic data. They do not pin any count from the case.
