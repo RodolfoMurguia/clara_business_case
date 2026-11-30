@@ -11,7 +11,8 @@ from urllib.parse import parse_qsl
 
 import pandas as pd
 
-from billpay import config
+from billpay import charts, config
+from billpay.fmt import MONTHS, fmt_date, fmt_month, mask_supplier
 from billpay.review import (
     QUARTER_FROM,
     QUARTER_UNTIL,
@@ -21,6 +22,7 @@ from billpay.review import (
     contribution_3m_cents,
     coverage_periods,
     explain_state,
+    first_uncovered_day,
     format_money,
     not_auto_counts_3m,
     payment_link_status,
@@ -71,6 +73,10 @@ class Data:
 
         self.as_of = config.DATA_UNTIL - pd.Timedelta(days=1)
         self.payments = ByCompany(payments)
+        self.obligations = ByCompany(tables["obligations.csv"])
+        self.coverage = ByCompany(tables["data_coverage.csv"])  # every status, for the timeline
+        self.monthly = ByCompany(tables["monthly_economics.csv"])
+        self.sessions = ByCompany(tables["matching_sessions.csv"])
         self.coverage_periods = coverage_periods(tables["data_coverage.csv"])  # COMPLETE, rule input
         self.due_months = quarter_due_months(tables["obligations.csv"])
         self.companies = {c["company_id"]: c for c in tables["companies.csv"].to_dict("records")}
@@ -86,6 +92,8 @@ class Data:
         ]
         self.row_by_id = {row["company_id"]: row for row in self.rows}
         self.options = filter_options(self.rows)
+        self.state_cards = state_cards(self.rows)
+        self.lapsed_charts = lapsed_charts(self.rows, self.options)
 
 
 def quarter_payment_stats(payments):
@@ -309,6 +317,8 @@ def list_view(data, query):
         "provider_options": [(v, v) for v in data.options["provider"]],
         "thresholds": config.THRESHOLDS,
         "focus": focus_summary(data.rows, params["th"]),
+        "state_cards": data.state_cards,
+        "lapsed_charts": data.lapsed_charts,
         "as_of": data.as_of,
     }
 
@@ -420,7 +430,23 @@ def company_detail(data, company_id, query):
     )
     fix_rows = payments_to_fix(payments, window)
     page_rows, page, pages = paginate(fix_rows, parse_page(query.get("fp")), config.DETAIL_PAGE_SIZE)
+    in_win = payments[in_window(payments["created_at"], window)]
+    settled_win = in_win[in_win["status"] == "SETTLED"]
     return {
+        "volume": volume_block(in_win, settled_win, window, company["activated_at"]),
+        "how_they_pay": [
+            ("Origin", distribution(settled_win, "origin")),
+            ("Funding", distribution(settled_win, "funding")),
+            ("Provider", distribution(settled_win, "provider")),
+            ("Link status", distribution(settled_win, "link_status", order=LINK_STATUSES)),
+        ],
+        "obligations": obligations_block(data.obligations.get(company_id), window),
+        "coverage": coverage_block(
+            data.coverage.get(company_id), company["activated_at"], data.as_of,
+            data.coverage_periods.get(company_id, []),
+        ),
+        "matching": matching_block(data.sessions.get(company_id), company["analytics_consent"] == "Y"),
+        "economics": economics_rows(data.monthly.get(company_id)),
         "company": company,
         "row": row,
         "state_rule": STATE_RULES[row["state"]],
@@ -442,3 +468,262 @@ def company_fix_rows(data, company_id, query):
     if company_id not in data.companies:
         return None
     return payments_to_fix(data.payments.get(company_id), parse_window(query.get("w")))
+
+
+# ---------- detail blocks ----------
+
+ONE_DAY = pd.Timedelta(days=1)
+FUNDING_SERIES = [("OWN_FUNDS", "Own funds", "#4F46E5"), ("CREDIT_LINE", "Credit line", "#0EA5E9")]
+OTHER_SERIES = ("OTHER", "Other", "#98A2B3")
+LINK_STATUSES = ["AUTO", "MANUAL", "UNLINKED"]
+CHANNELS = [("BILLPAY", "BillPay"), ("OUTSIDE", "Outside"), ("UNKNOWN", "Unknown channel"), ("", "Not known as paid")]
+
+
+def period_buckets(window, first_day):
+    """Empty chart buckets that cover the window: days, weeks or months (all of them, even without payments).
+
+    Returns (first day, bucket kind, buckets). For 'all' the chart starts in the month of first_day.
+    """
+    kind = config.WINDOW_BUCKET[window]
+    _, start, until = config.WINDOWS[window]
+    last_day = until - ONE_DAY
+    if start is None:
+        start = first_day.normalize().replace(day=1)
+    buckets = []
+    if kind == "day":
+        for i in range((last_day - start).days + 1):
+            day = start + pd.Timedelta(days=i)
+            buckets.append({"label": f"{day.day} {MONTHS[day.month - 1]}", "title": fmt_date(day), "values": {}})
+    elif kind == "week":
+        for i in range(-(-((last_day - start).days + 1) // 7)):
+            first = start + pd.Timedelta(days=7 * i)
+            last = min(first + pd.Timedelta(days=6), last_day)
+            buckets.append({
+                "label": f"{first.day} {MONTHS[first.month - 1]}",
+                "title": f"Week {fmt_date(first)} – {fmt_date(last)}",
+                "values": {},
+            })
+    else:
+        month = start
+        while month <= last_day:
+            title = fmt_month(month)
+            if (month.year, month.month) == (last_day.year, last_day.month):
+                title += f" (through {fmt_date(last_day)})"
+            buckets.append({"label": fmt_month(month), "title": title, "values": {}})
+            month = month + pd.DateOffset(months=1)
+    return start, kind, buckets
+
+
+def bucket_index(created_at, start, kind):
+    day = created_at.normalize()
+    if kind == "day":
+        return (day - start).days
+    if kind == "week":
+        return (day - start).days // 7
+    return (created_at.year - start.year) * 12 + created_at.month - start.month
+
+
+def volume_block(in_window_payments, settled, window, activated_at):
+    """Volume per period stacked by funding, plus the summary figures. Rejected are counted apart."""
+    first_day = min([activated_at] + list(settled["created_at"]))
+    start, kind, buckets = period_buckets(window, first_day)
+    known = {key for key, _, _ in FUNDING_SERIES}
+    for created_at, funding, cents in zip(settled["created_at"], settled["funding"], settled["amount_mxn_cents"]):
+        index = bucket_index(created_at, start, kind)
+        if 0 <= index < len(buckets):
+            key = funding if funding in known else "OTHER"
+            values = buckets[index]["values"]
+            values[key] = values.get(key, 0) + int(cents)
+    count = len(settled)
+    volume = int(settled["amount_mxn_cents"].sum())
+    series = list(FUNDING_SERIES)
+    if any("OTHER" in bucket["values"] for bucket in buckets):
+        series.append(OTHER_SERIES)
+    label = config.WINDOWS[window][0].lower()
+    return {
+        "summary": {
+            "payments": count,
+            "volume": volume,
+            "avg_ticket": (volume * 2 + count) // (2 * count) if count else None,  # half up, in cents
+            "fees": int(settled["fee_mxn_cents"].sum()),
+            "rejected": int((in_window_payments["status"] == "REJECTED").sum()),
+        },
+        "chart": charts.stacked_bars(
+            "volume", f"Settled payment volume by period, {label}, stacked by funding",
+            buckets, series, "No settled payments in this period",
+        ),
+        "bucket_kind": {"day": "daily", "week": "weekly", "month": "monthly"}[kind],
+    }
+
+
+def distribution(settled, column, order=None):
+    """Settled payments grouped by one column: count, amount and share of the amount."""
+    counts, amounts = Counter(), Counter()
+    for value, cents in zip(settled[column], settled["amount_mxn_cents"]):
+        counts[value or "(blank)"] += 1
+        amounts[value or "(blank)"] += int(cents)
+    total = sum(amounts.values())
+    values = order if order is not None else sorted(amounts, key=lambda v: (-amounts[v], v))
+    return [
+        {
+            "value": value,
+            "count": counts[value],
+            "amount": amounts[value],
+            "share": Decimal(amounts[value]) / Decimal(total) if total else None,
+        }
+        for value in values
+    ]
+
+
+def obligations_block(obligations, window):
+    """Obligations issued in the window: totals by type, source and settlement channel, and the latest 25.
+
+    Filtered by issue date. Government obligations have an issue date too, so one rule fits all.
+    """
+    rows = obligations[in_window(obligations["issued_at"], window)]
+
+    def totals(values, amounts, labels):
+        counts = Counter(values)
+        money = Counter()
+        for value, cents in zip(values, amounts):
+            money[value] += int(cents)
+        return [{"label": label, "count": counts.get(key, 0), "amount": money.get(key, 0)} for key, label in labels]
+
+    cents = list(rows["amount_mxn_cents"])
+    types = sorted(set(rows["obligation_type"]))
+    sources = sorted(set(rows["source"]))
+    known_channels = {key for key, _ in CHANNELS}
+    other_channels = sorted(set(rows["settled_channel"]) - known_channels)
+    channel_labels = CHANNELS + [(c, c) for c in other_channels]
+
+    labels_for_channel = dict(channel_labels)
+    recent = rows.sort_values(["issued_at", "obligation_id"], ascending=False).head(config.RECENT_OBLIGATIONS)
+    return {
+        "total": len(rows),
+        "by_type": totals(list(rows["obligation_type"]), cents, [(t, t) for t in types]),
+        "by_source": totals(list(rows["source"]), cents, [(s, s) for s in sources]),
+        "by_channel": totals(list(rows["settled_channel"]), cents, channel_labels),
+        "recent": [
+            {
+                "supplier": mask_supplier(r.supplier_id),
+                "issued_at": r.issued_at,
+                "due_at": r.due_at,
+                "amount": int(r.amount_mxn_cents),
+                "channel": labels_for_channel.get(r.settled_channel, r.settled_channel),
+            }
+            for r in recent.itertuples(index=False)
+        ],
+    }
+
+
+def economics_rows(monthly):
+    """Monthly economics of the company, one row per month in the file (no invented months)."""
+    return [
+        {
+            "month": r.month,
+            "settled_payments": int(r.settled_payments),
+            "credit_funded": int(r.credit_funded_mxn_cents),
+            "payment_fees": int(r.payment_fee_revenue_mxn_cents),
+            "financing_fees": int(r.financing_fee_revenue_mxn_cents),
+            "cost_of_funds": int(r.cost_of_funds_mxn_cents),
+            "provider_cost": int(r.provider_cost_mxn_cents),
+            "support_cost": int(r.support_cost_mxn_cents),
+            "contribution": int(r.contribution_mxn_cents),
+        }
+        for r in monthly.sort_values("month").itertuples(index=False)
+    ]
+
+
+def matching_block(sessions, has_consent):
+    """Manual matching time. Without analytics consent it is 'not measured', not zero."""
+    if not has_consent:
+        return {"measured": False}
+    count = len(sessions)
+    minutes = int(sessions["minutes"].sum())
+    return {
+        "measured": True,
+        "sessions": count,
+        "minutes": minutes,
+        "mean": Decimal(minutes) / count if count else None,
+        "linked": int(sessions["payments_linked"].sum()),
+    }
+
+
+def uncovered_ranges(periods, start, end):
+    """Day ranges in [start, end] that no period covers (any status or source)."""
+    gaps = []
+    pointer = start
+    for period in sorted(periods, key=lambda p: p["start"]):
+        if period["start"] > pointer:
+            gaps.append((pointer, period["start"] - ONE_DAY))
+        pointer = max(pointer, period["end"] + ONE_DAY)
+    if pointer <= end:
+        gaps.append((pointer, end))
+    return gaps
+
+
+def coverage_block(coverage, activated_at, as_of, rule_periods):
+    """Data-connection timeline, the periods behind it and the gaps with no record."""
+    periods = [
+        {"source": r.source, "start": r.period_start, "end": r.period_end, "status": r.status, "reason": r.reason}
+        for r in coverage.sort_values("period_start").itertuples(index=False)
+    ]
+    start = min([activated_at.normalize()] + [p["start"] for p in periods])
+    lanes = []
+    for source in dict.fromkeys(p["source"] for p in periods):  # first-seen order
+        lanes.append({"label": source, "periods": [p for p in periods if p["source"] == source]})
+    gap = first_uncovered_day(rule_periods)
+    return {
+        "periods": periods,
+        "gaps": uncovered_ranges(periods, start, as_of),
+        "rule_text": (
+            "Every day of Apr–Jun 2026 is inside a COMPLETE period."
+            if gap is None
+            else f"First day of Apr–Jun 2026 not inside a COMPLETE period: {fmt_date(gap)}."
+        ),
+        "chart": charts.coverage_timeline(
+            "coverage", "Data connection timeline by source", lanes, start, as_of, QUARTER_FROM, QUARTER_UNTIL,
+        ),
+    }
+
+
+# ---------- retention (list page) ----------
+
+def state_cards(rows):
+    """One card per retention state: count, share of all companies and the rule."""
+    counts = Counter(r["state"] for r in rows)
+    total = len(rows)
+    return [
+        {
+            "state": state,
+            "count": counts.get(state, 0),
+            "share": Decimal(counts.get(state, 0)) / total if total else None,
+            "rule": STATE_RULES[state],
+        }
+        for state in RETENTION_STATES
+    ]
+
+
+def lapsed_rates(rows, options):
+    """LAPSED / (companies that are not IMMATURE), by size and with/without an offer.
+
+    Returns two lists of (label, numerator, denominator).
+    """
+    def rate(label, group):
+        mature = [r for r in group if r["state"] != "IMMATURE"]
+        return (label, sum(1 for r in mature if r["state"] == "LAPSED"), len(mature))
+
+    by_size = [rate(size, [r for r in rows if r["size"] == size]) for size in options["size"]]
+    by_offer = [
+        rate("With offer", [r for r in rows if r["has_offer"]]),
+        rate("Without offer", [r for r in rows if not r["has_offer"]]),
+    ]
+    return by_size, by_offer
+
+
+def lapsed_charts(rows, options):
+    by_size, by_offer = lapsed_rates(rows, options)
+    return {
+        "size": charts.hbar_chart("lapsed-size", "LAPSED among non-IMMATURE companies, by size", by_size),
+        "offer": charts.hbar_chart("lapsed-offer", "LAPSED among non-IMMATURE companies, with and without an offer", by_offer),
+    }

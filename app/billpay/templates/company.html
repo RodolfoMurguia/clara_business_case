@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import badge, text %}
+{% from "_macros.html" import badge, text, distribution_table, obligation_totals %}
 {% set c = view.company %}
 {% set r = view.row %}
 {% set back = view.back_params %}
@@ -123,6 +123,136 @@
   {% endif %}
   {% else %}
   <p class="empty">Nothing to fix in this period.</p>
+  {% endif %}
+</section>
+
+{% set v = view.volume %}
+{% set sm = v.summary %}
+<section class="card" aria-labelledby="volume-title">
+  <h2 id="volume-title">Volume and fees</h2>
+  <p class="muted small">Settled payments only, {{ v.bucket_kind }}, stacked by funding. Rejected payments add no volume or fees and are counted apart.</p>
+  {{ v.chart|safe }}
+  <div class="summary">
+    <div><h3>Payments</h3><div class="big">{{ sm.payments|int }}</div></div>
+    <div><h3>Volume (MXN)</h3><div class="big" title="MXN {{ sm.volume|mxn_full }}">{{ sm.volume|mxn }}</div></div>
+    <div><h3>Average ticket (MXN)</h3><div class="big" title="MXN {{ sm.avg_ticket|mxn_full }}">{{ sm.avg_ticket|mxn }}</div></div>
+    <div><h3>Fees (MXN)</h3><div class="big" title="MXN {{ sm.fees|mxn_full }}">{{ sm.fees|mxn }}</div></div>
+    <div><h3>Rejected</h3><div class="big">{{ sm.rejected|int }}</div></div>
+  </div>
+  <p class="muted small">Fees are the sum of the fee field of settled payments only. Revenue and costs are in Monthly economics.</p>
+</section>
+
+<section class="card" aria-labelledby="how-title">
+  <h2 id="how-title">How they pay</h2>
+  <p class="muted small">Settled payments in the selected period, by count and amount.</p>
+  <div class="grid grid-2">
+    {% for title, rows in view.how_they_pay %}{{ distribution_table(title, rows) }}{% endfor %}
+  </div>
+</section>
+
+{% set ob = view.obligations %}
+<section class="card" aria-labelledby="inv-title">
+  <h2 id="inv-title">Invoices and obligations</h2>
+  <p class="muted small">By issue date, in the selected period (government obligations have an issue date too). {{ ob.total|int }} obligations.</p>
+  <p class="note">“Not known as paid” does not mean unpaid.</p>
+  <div class="grid grid-3" style="margin-top: 12px">
+    {{ obligation_totals("Type", ob.by_type) }}
+    {{ obligation_totals("Source", ob.by_source) }}
+    {{ obligation_totals("Settlement channel", ob.by_channel) }}
+  </div>
+  <h3 style="margin-top: 16px">Latest {{ ob.recent|length }}</h3>
+  {% if ob.recent %}
+  <div class="table-wrap static">
+    <table class="data compact">
+      <thead><tr><th scope="col">Supplier</th><th scope="col">Issued</th><th scope="col">Due</th><th scope="col" class="num">Amount (MXN)</th><th scope="col">Channel</th></tr></thead>
+      <tbody>
+        {% for o in ob.recent %}
+        <tr>
+          <td>{{ o.supplier }}</td><td>{{ o.issued_at|date }}</td><td>{{ o.due_at|date }}</td>
+          <td class="num" title="MXN {{ o.amount|mxn_full }}">{{ o.amount|mxn }}</td><td>{{ o.channel }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">No obligations issued in this period.</p>
+  {% endif %}
+</section>
+
+{% set cv = view.coverage %}
+<section class="card" aria-labelledby="cov-title">
+  <h2 id="cov-title">Data connection</h2>
+  <p class="muted small">Data coverage by source. {{ cv.rule_text }}</p>
+  {{ cv.chart|safe }}
+  {% if cv.periods %}
+  <div class="table-wrap static" style="margin-top: 12px">
+    <table class="data compact">
+      <thead><tr><th scope="col">Source</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Status</th><th scope="col">Reason</th></tr></thead>
+      <tbody>
+        {% for pr in cv.periods %}
+        <tr><td>{{ pr.source }}</td><td>{{ pr.start|date }}</td><td>{{ pr.end|date }}</td><td>{{ pr.status }}</td><td>{{ text(pr.reason) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">No data-coverage records for this company.</p>
+  {% endif %}
+  <p class="muted small" style="margin-top: 8px">
+    No record (any source, any status):
+    {% if cv.gaps %}{% for first, last in cv.gaps %}{{ first|date }} – {{ last|date }}{{ '; ' if not loop.last }}{% endfor %}{% else %}none{% endif %}.
+  </p>
+</section>
+
+{% set mt = view.matching %}
+<section class="card" aria-labelledby="match-title">
+  <h2 id="match-title">Manual matching time</h2>
+  {% if mt.measured %}
+  <div class="summary">
+    <div><h3>Sessions</h3><div class="big">{{ mt.sessions|int }}</div></div>
+    <div><h3>Total minutes</h3><div class="big">{{ mt.minutes|int }}</div></div>
+    <div><h3>Average minutes</h3><div class="big">{{ ('%.1f'|format(mt.mean)) if mt.mean is not none else EMPTY }}</div></div>
+    <div><h3>Payments linked</h3><div class="big">{{ mt.linked|int }}</div></div>
+  </div>
+  {% else %}
+  <p class="empty">Not measured (no analytics consent).</p>
+  {% endif %}
+</section>
+
+<section class="card" aria-labelledby="econ-title">
+  <h2 id="econ-title">Monthly economics</h2>
+  <p class="muted small">Every month in the data (it does not change with the period). Contribution = revenue − costs. Amounts in MXN.</p>
+  {% if view.economics %}
+  <div class="table-wrap static">
+    <table class="data compact">
+      <thead>
+        <tr>
+          <th scope="col">Month</th><th scope="col" class="num">Settled payments</th><th scope="col" class="num">Credit funded</th>
+          <th scope="col" class="num">Payment fees (revenue)</th><th scope="col" class="num">Financing fees (revenue)</th>
+          <th scope="col" class="num">Cost of funds</th><th scope="col" class="num">Provider cost</th><th scope="col" class="num">Support cost</th>
+          <th scope="col" class="num">Contribution</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in view.economics %}
+        <tr>
+          <td>{{ m.month.strftime('%Y-%m') }}</td>
+          <td class="num">{{ m.settled_payments|int }}</td>
+          <td class="num" title="MXN {{ m.credit_funded|mxn_full }}">{{ m.credit_funded|mxn }}</td>
+          <td class="num" title="MXN {{ m.payment_fees|mxn_full }}">{{ m.payment_fees|mxn }}</td>
+          <td class="num" title="MXN {{ m.financing_fees|mxn_full }}">{{ m.financing_fees|mxn }}</td>
+          <td class="num" title="MXN {{ m.cost_of_funds|mxn_full }}">{{ m.cost_of_funds|mxn }}</td>
+          <td class="num" title="MXN {{ m.provider_cost|mxn_full }}">{{ m.provider_cost|mxn }}</td>
+          <td class="num" title="MXN {{ m.support_cost|mxn_full }}">{{ m.support_cost|mxn }}</td>
+          <td class="num" title="MXN {{ m.contribution|mxn_full }}"><strong>{{ m.contribution|mxn }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">No economics rows for this company.</p>
   {% endif %}
 </section>
 {% endblock %}

@@ -5,6 +5,32 @@
 {% set p = view.params %}
 {% set f = view.focus %}
 
+<section aria-labelledby="retention-title">
+  <h2 id="retention-title">Retention</h2>
+  <div class="state-cards">
+    {% for c in view.state_cards %}
+    <a class="state-card{{ ' selected' if p.state == c.state }}" href="{{ list_url(DEFAULTS, state=c.state) }}" title="{{ c.rule }}">
+      <div>{{ badge(c.state) }}</div>
+      <div class="big">{{ c.count|int }}</div>
+      <div class="muted small">{{ c.share|pct }} of companies</div>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="grid grid-2" aria-label="LAPSED comparisons">
+  <div class="card">
+    <h2>LAPSED by company size</h2>
+    <p class="muted small">LAPSED companies ÷ companies that are not IMMATURE.</p>
+    {{ view.lapsed_charts.size|safe }}
+  </div>
+  <div class="card">
+    <h2>LAPSED with and without an offer</h2>
+    <p class="muted small">LAPSED companies ÷ companies that are not IMMATURE.</p>
+    {{ view.lapsed_charts.offer|safe }}
+  </div>
+</section>
+
 <section class="card focus" aria-labelledby="focus-title">
   <div class="card-head">
     <div>

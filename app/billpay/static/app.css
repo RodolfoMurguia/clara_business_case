@@ -146,3 +146,9 @@ table.data tbody tr:last-child td { border-bottom: 0; }
 @media (max-width: 440px) {
   .state-cards, .focus-numbers, .kpis, .summary { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Compact tables, share bars, accessible hidden text */
+table.data.compact th, table.data.compact td { padding: 5px 10px; font-size: 13px; }
+.share-bar { display: inline-block; width: 70px; height: 8px; background: #F2F4F7; border-radius: 4px; vertical-align: middle; overflow: hidden; }
+.share-bar > span { display: block; height: 100%; background: var(--accent); }
+.table-wrap.static td.empty { text-align: center; color: var(--muted); }
