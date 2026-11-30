@@ -22,12 +22,12 @@
   <div class="card">
     <h2>LAPSED by company size</h2>
     <p class="muted small">LAPSED companies ÷ companies that are not IMMATURE.</p>
-    {{ view.lapsed_charts.size|safe }}
+    <div class="chart-scroll">{{ view.lapsed_charts.size|safe }}</div>
   </div>
   <div class="card">
     <h2>LAPSED with and without an offer</h2>
     <p class="muted small">LAPSED companies ÷ companies that are not IMMATURE.</p>
-    {{ view.lapsed_charts.offer|safe }}
+    <div class="chart-scroll">{{ view.lapsed_charts.offer|safe }}</div>
   </div>
 </section>
 
@@ -107,7 +107,7 @@
           <td class="id"><a href="{{ company_url(r.company_id, p) }}">{{ r.company_id }}</a></td>
           <td>{{ badge(r.state) }}</td>
           <td>{{ text(r.size) }}</td>
-          <td>{{ text(r.industry) }}</td>
+          <td class="wrap">{{ text(r.industry|label) }}</td>
           <td>{{ text(r.erp) }}</td>
           <td>{{ text(r.provider) }}</td>
           <td class="num" {% if r.volume is not none %}title="MXN {{ r.volume|mxn_full }}"{% endif %}>{{ r.volume|mxn }}</td>

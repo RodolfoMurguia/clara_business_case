@@ -77,6 +77,7 @@ def create_app(data):
         "mxn_full": fmt.fmt_mxn_full,
         "compact": fmt.fmt_compact_mxn,
         "pct": fmt.fmt_pct,
+        "label": fmt.fmt_label,
     })
     templates.env.globals.update({"as_of": data.as_of, "list_url": list_url, "export_url": export_url, "company_url": company_url, "DEFAULTS": metrics.DEFAULTS, "fix_csv_url": fix_csv_url, "EMPTY": fmt.EMPTY})
 

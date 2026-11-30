@@ -1,89 +1,94 @@
-# BillPay company review (step 1: calculation and CSV)
+# BillPay Review
 
-Reads the eight BillPay CSV exports and writes `company_review.csv`: one row per company
-with its retention state and three 3-month metrics. This step is the calculation and the
-CSV only. There is no web interface and no server.
+A local dashboard for the "Payments Mexico" case. It is used by Customer Success to find
+**ACTIVE companies whose payments are not linked automatically**, open a company, and see
+what to fix. Everything else on screen is context for that decision.
 
-## Install (once, needs network)
+It also writes `company_review.csv` (one row per company: retention state, BillPay share,
+not-auto-matched share and contribution for Apr–Jun 2026).
 
-Use Python 3.12 (see the note below), then from this folder:
-
-```sh
-python3.12 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-```
-
-The only dependency is `pandas>=2.2.2,<2.4` (see `requirements.txt`).
-
-Note: on Python 3.15 there is no prebuilt pandas 2.3 wheel. In testing, `pandas 2.3.3`
-built from source on Python 3.15.2 crashed (segmentation fault) on a plain
-`pd.to_datetime` call. Use an interpreter that pandas 2.2/2.3 supports.
-
-## Run
+## Quick start
 
 ```sh
-.venv/bin/python run.py <data_folder>
+./start.sh data                # from the repository root; data/ holds the eight CSV files
+# or: cd app && ./start.sh ../data
 ```
 
-`<data_folder>` must contain the eight files: `companies.csv`, `obligations.csv`,
-`payments.csv`, `payment_allocations.csv`, `matching_sessions.csv`, `data_coverage.csv`,
-`monthly_economics.csv`, `dashboard_snapshot.csv`.
+The first run creates `app/.venv` and installs `requirements.txt`. The browser opens when the
+server answers. Press Ctrl+C to stop.
 
-The script writes `company_review.csv` to the **current directory**, prints its full path,
-and prints the number of companies per `retention_state`. It needs no network access.
+Only the CSV (no web server), with dependencies already installed:
 
-If a file or column is missing, or a value cannot be read, it prints a message naming the
-file (and column) and exits with code 1. A wrong number of arguments exits with code 2.
+```sh
+python3 run.py data --no-serve
+```
 
-Output columns: `company_id`, `retention_state`, `billpay_share_3m`,
-`not_auto_matched_share_3m`, `contribution_3m_mxn`. Shares have 3 decimals, money has
-2 decimals, decimal point, no thousands separator. An empty share means its denominator was
-zero.
+Options: `--no-serve`, `--no-browser`, `--port 8000` (if the port is busy, the next free one is used).
+
+**Network is needed once, for the install. After that it runs fully offline:** no CDN,
+no remote fonts, no analytics. CSS, JS and charts are served from this repository.
+
+`company_review.csv` is written to the current directory. A problem in the data (missing file
+or column, duplicate key, bad number or date, bad encoding) prints the file and column and exits
+with a non-zero code before any server starts. Use any folder with the same files and columns.
 
 ## Tests
 
 ```sh
-.venv/bin/python -m unittest -v
+cd app && .venv/bin/python -m unittest
 ```
 
-The tests use small synthetic folders written to temporary directories, not the case data.
-They cover rule order, date boundaries, coverage periods, due months, the share and money
-formulas, input validation, and an end-to-end run of `run.py`.
+Tests use small synthetic data. They do not pin any count from the case.
 
-## Assumptions and decisions
+## Screens
 
-Fixed by the brief:
+- **List (`/`)**: retention cards (click to filter, tooltip with the rule), two LAPSED
+  comparisons, the **linking focus** card, and the table "Who to call first". Filters, order and
+  page are in the URL, so a link can be shared. *Export CSV* downloads every filtered row in
+  table order. *Clear filters* shows all companies.
+- **Company (`/company/{id}`)**: header, a rule-based "Why this state" sentence, the review
+  columns with their fixed windows, a period selector (30 days / 90 days / all time), **Payments
+  to fix** (with CSV export), volume and fees, how they pay, invoices and obligations, data
+  connection timeline, manual matching time and monthly economics. *Back* keeps the list filters.
 
-- "Now" is 2026-07-06 09:00 (Mexico City). The data is taken as it is at the cutoff, so
-  settlements and links made in July count.
-- Retention rules are applied in order; the first match wins:
-  1. `IMMATURE`: `activated_at >= 2026-01-08 00:00:00`.
-  2. `ACTIVE`: a `SETTLED` payment created in `[2026-05-01, 2026-07-06)`.
-  3. `INSUFFICIENT_DATA`: a day in `[2026-04-01, 2026-07-01)` is not inside a `COMPLETE` period.
-  4. `NOT_DUE`: fewer than two of April, May and June 2026 have an obligation with `due_at` in that month.
-  5. `LAPSED`: everything else.
-- `billpay_share_3m`: obligations with `due_at` in `[2026-04-01, 2026-07-01)` and
-  `settled_channel` `BILLPAY` or `OUTSIDE`. Amount-weighted.
-- `not_auto_matched_share_3m`: `SETTLED` payments created in `[2026-04-01, 2026-07-01)`.
-  Counted by payment. A payment counts as auto-matched if it has any `AUTO` allocation,
-  with no date filter on allocations.
-- `contribution_3m_mxn`: sum of `contribution_mxn` for 2026-04, 2026-05 and 2026-06.
+## Definitions
 
-Decisions made for this step:
+- **Settled payment**: `status = SETTLED`. Rejected payments add no volume or fees and are counted apart.
+- **Link status**: AUTO (at least one AUTO allocation), MANUAL (allocations, none AUTO),
+  UNLINKED (no allocation). **Not auto-matched** = MANUAL + UNLINKED, the same base as the
+  `not_auto_matched_share_3m` column. One function in `billpay/review.py` defines it.
+- **Volume** = sum of `amount_mxn` of settled payments. **Fees** = sum of `fee_mxn` of settled
+  payments only. Revenue and costs come from `monthly_economics.csv`. **Contribution** is monthly only.
+- The five review columns use their own fixed windows (Apr–Jun 2026 or the rule's window) and
+  do not change with the period selector. They are computed only in `billpay/review.py`.
 
-- Coverage counts any `COMPLETE` period of the company, whatever its `source`
-  (`SAT_SYNC` or `ERP_SYNC`). `PARTIAL` and `DISCONNECTED` periods do not count.
-- Overlapping or contiguous periods are merged. A gap of one day or more breaks coverage.
-- "Through day X" includes all of day X, implemented as "less than the next day".
-- No economics rows in the window gives `0.00`.
-- Obligations with `settled_channel` `UNKNOWN` or blank are left out of the BillPay share
-  (both numerator and denominator).
-- Money is summed in integer cents and shares are rounded half-up, so output does not
-  depend on float rounding.
-- Only the columns the rules read are checked. `matching_sessions.csv` and
-  `dashboard_snapshot.csv` must exist but are not read.
-- Timestamps and dates are parsed with the formats the files use
-  (`%Y-%m-%d %H:%M:%S`, `%Y-%m-%d`, `%Y-%m`). A value in another format is an error.
+## Assumptions
+
+- "Now" is 2026-07-06 09:00 (Mexico City). Data runs through 2026-07-05 23:59:59. The system clock is never used.
+- Coverage counts any `COMPLETE` period, whatever the source. "Through day X" includes all of that day.
+- No economics rows in a window is `0.00`. July has no rows and none are invented.
+- Selector windows: 30 days = 2026-06-06 to the cutoff (daily chart); 90 days = 2026-04-07 to the
+  cutoff (weekly chart); all time = everything (monthly chart). The windows end at the cutoff.
+- **Linking focus threshold** (10, 20, 30, 50%; default 20%) **is our assumption, not part of the
+  case.** The threshold is inclusive and uses the `not_auto_matched_share_3m` value (3 decimals).
+  A company with no settled payments in Apr–Jun has no share and is left out.
+- Invoices and obligations are filtered by **issue date**. Government obligations have an issue date
+  too, so the same rule applies to all. "Not known as paid" does not mean unpaid.
+- Table filters combine (all must match). Empty values show a dash and always sort last.
+- Companies without `analytics_consent = Y` show "Not measured", not zero.
+- The data is loaded once at startup. Restart to read changed files.
+
+## Known limits
+
+- Local use only: no login, no editing, no database, no deployment.
+- Charts are static SVG (no zoom or hover details beyond tooltips).
+- Layout was checked in Chrome at 1280 px and 390 px. Other browsers were not checked.
+- `requirements.txt` keeps `pandas>=2.2.2,<2.4` for Python 3.9 to 3.13 and uses pandas 3.1 on
+  Python 3.14+ (older pandas has no wheels there). It was tested with Python 3.15.2, pandas 3.1.1,
+  FastAPI 0.165.0, Starlette 1.10.0, uvicorn 0.55.0 and Jinja2 3.1.6. **Python 3.9 to 3.13 and the
+  pandas 2.x pin were not run.** The code was only checked for 3.9 syntax.
+- The case data was committed to this repository before this work started. It is now ignored, but it
+  remains in the earlier history.
 
 ## AI output I checked or discarded
 

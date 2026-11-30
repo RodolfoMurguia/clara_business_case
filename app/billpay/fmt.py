@@ -66,3 +66,8 @@ def mask_supplier(supplier_id):
     if not match:
         return supplier_id
     return f"{match.group(1)}•••{match.group(2)[-2:]}"
+
+
+def fmt_label(value):
+    """FOOD_AND_BEVERAGE -> FOOD AND BEVERAGE, so long codes can wrap on screen."""
+    return value.replace("_", " ") if value else value

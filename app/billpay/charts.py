@@ -72,7 +72,7 @@ def stacked_bars(chart_id, title, buckets, series, empty_message):
     parts.append(_text(4, top - 8, "MXN"))
 
     # horizontal grid lines with value labels
-    for i in range(5):
+    for i in range(5 if max_pesos else 1):  # with no data only the zero line is drawn
         value = y_max * i / 4
         y = top + plot_h - plot_h * i / 4
         parts.append(f'<line class="grid-line" x1="{left}" y1="{y:.1f}" x2="{width - right}" y2="{y:.1f}"/>')
@@ -193,7 +193,10 @@ def coverage_timeline(chart_id, title, lanes, start, end, rule_from, rule_until)
             f'fill="none" stroke="{ACCENT}" stroke-width="1.5" stroke-dasharray="4 3">'
             f"<title>Retention rule window: Apr–Jun 2026</title></rect>"
         )
-        parts.append(_text(rx1 + 4, top - 10, "Rule window Apr–Jun 2026", cls="label-strong"))
+        if rx1 > width * 0.6:  # near the right edge: write the label leftwards
+            parts.append(_text(rx2, top - 10, "Rule window Apr–Jun 2026", anchor="end", cls="label-strong"))
+        else:
+            parts.append(_text(rx1 + 4, top - 10, "Rule window Apr–Jun 2026", cls="label-strong"))
 
     # month ticks, at most about 8 labels
     months = (end.year - start.year) * 12 + end.month - start.month + 1
@@ -205,5 +208,7 @@ def coverage_timeline(chart_id, title, lanes, start, end, rule_from, rule_until)
             tick = start
         tx = x_of(tick)
         parts.append(f'<line class="axis" x1="{tx:.1f}" y1="{body_bottom + 4}" x2="{tx:.1f}" y2="{body_bottom + 9}"/>')
-        parts.append(_text(tx, body_bottom + 22, f"{MONTHS[tick.month - 1]} {tick.year}", anchor="middle"))
+        near_right = tx > width - right - 30
+        parts.append(_text(tx, body_bottom + 22, f"{MONTHS[tick.month - 1]} {tick.year}",
+                           anchor="end" if near_right else "middle"))
     return _svg(chart_id, title, width, height, "".join(parts))

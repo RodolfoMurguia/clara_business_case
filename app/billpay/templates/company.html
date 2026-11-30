@@ -17,7 +17,7 @@
   </div>
   <dl class="kv">
     <div><dt>Size</dt><dd>{{ text(c.employee_band) }}</dd></div>
-    <div><dt>Industry</dt><dd>{{ text(c.industry) }}</dd></div>
+    <div><dt>Industry</dt><dd>{{ text(c.industry|label) }}</dd></div>
     <div><dt>Region</dt><dd>{{ text(c.state) }}</dd></div>
     <div><dt>ERP</dt><dd>{{ text(c.erp_type) }}</dd></div>
     <div><dt>Acquisition channel</dt><dd>{{ text(c.acquisition_channel) }}</dd></div>
@@ -131,7 +131,7 @@
 <section class="card" aria-labelledby="volume-title">
   <h2 id="volume-title">Volume and fees</h2>
   <p class="muted small">Settled payments only, {{ v.bucket_kind }}, stacked by funding. Rejected payments add no volume or fees and are counted apart.</p>
-  {{ v.chart|safe }}
+  <div class="chart-scroll">{{ v.chart|safe }}</div>
   <div class="summary">
     <div><h3>Payments</h3><div class="big">{{ sm.payments|int }}</div></div>
     <div><h3>Volume (MXN)</h3><div class="big" title="MXN {{ sm.volume|mxn_full }}">{{ sm.volume|mxn }}</div></div>
@@ -184,7 +184,7 @@
 <section class="card" aria-labelledby="cov-title">
   <h2 id="cov-title">Data connection</h2>
   <p class="muted small">Data coverage by source. {{ cv.rule_text }}</p>
-  {{ cv.chart|safe }}
+  <div class="chart-scroll">{{ cv.chart|safe }}</div>
   {% if cv.periods %}
   <div class="table-wrap static" style="margin-top: 12px">
     <table class="data compact">
