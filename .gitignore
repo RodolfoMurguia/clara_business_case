@@ -1,10 +1,10 @@
 # Case data and generated outputs (never commit these)
 data/
 company_review*.csv
+screenshots/
 
-# Python environments and caches
+# Python environment and caches
 .venv/
-env/
 __pycache__/
 
 # macOS

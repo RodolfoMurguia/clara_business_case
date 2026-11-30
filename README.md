@@ -10,11 +10,10 @@ not-auto-matched share and contribution for Apr–Jun 2026).
 ## Quick start
 
 ```sh
-./start.sh data                # from the repository root; data/ holds the eight CSV files
-# or: cd app && ./start.sh ../data
+./start.sh data                # data/ holds the eight CSV files
 ```
 
-The first run creates `.venv` in the repository root and installs `app/requirements.txt`. The browser opens when the
+The first run creates `.venv` and installs `requirements.txt`. The browser opens when the
 server answers. Press Ctrl+C to stop.
 
 Only the CSV (no web server), with dependencies already installed:
@@ -35,10 +34,20 @@ with a non-zero code before any server starts. Use any folder with the same file
 ## Tests
 
 ```sh
-cd app && ../.venv/bin/python -m unittest
+.venv/bin/python -m unittest
 ```
 
 Tests use small synthetic data. They do not pin any count from the case.
+
+## Project layout
+
+```
+start.sh  run.py  requirements.txt  README.md  .gitignore
+billpay/   load.py (read and validate) · review.py (the five columns) · metrics.py (dashboard numbers)
+           charts.py (SVG) · web.py (routes) · config.py · fmt.py · templates/ · static/
+tests/     unittest, synthetic data
+data/      the eight CSV files (not in git)
+```
 
 ## Screens
 
