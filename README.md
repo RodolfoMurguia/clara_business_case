@@ -136,5 +136,3 @@ tests/     unittest, synthetic data
 data/      the eight files (not in git)
 ```
 
-## AI output I checked or discarded
-
