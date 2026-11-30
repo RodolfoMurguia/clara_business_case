@@ -41,6 +41,32 @@ REQUIRED_COLUMNS = {
     "dashboard_snapshot.csv": [],
 }
 
+# Extra columns the dashboard pages read. They are checked only in full mode (when the
+# web app will be served), so writing the CSV alone needs no more than before.
+WEB_COLUMNS = {
+    "companies.csv": [
+        "acquisition_channel", "offer_code", "offer_ends_at", "industry", "state",
+        "employee_band", "finance_team_size", "erp_type", "has_own_funds_account",
+        "credit_line_mxn", "analytics_consent",
+    ],
+    "obligations.csv": ["obligation_id", "obligation_type", "supplier_id", "source", "issued_at"],
+    "payments.csv": ["origin", "batch_id", "funding", "provider", "amount_mxn", "fee_mxn"],
+    "data_coverage.csv": ["source", "reason"],
+    "monthly_economics.csv": [
+        "settled_payments", "credit_funded_mxn", "payment_fee_revenue_mxn",
+        "financing_fee_revenue_mxn", "cost_of_funds_mxn", "provider_cost_mxn",
+        "support_contacts", "support_cost_mxn",
+    ],
+    "matching_sessions.csv": ["company_id", "started_at", "minutes", "payments_linked"],
+}
+
+# Money and count columns of monthly_economics.csv used by the economics table.
+ECONOMICS_MONEY = [
+    "credit_funded_mxn", "payment_fee_revenue_mxn", "financing_fee_revenue_mxn",
+    "cost_of_funds_mxn", "provider_cost_mxn", "support_cost_mxn",
+]
+ECONOMICS_COUNTS = ["settled_payments", "support_contacts"]
+
 # Category values the rules expect (confirmed against the case data). Other values
 # print a warning. An empty settled_channel is normal for obligations not yet settled.
 EXPECTED_VALUES = {
@@ -51,16 +77,20 @@ EXPECTED_VALUES = {
 }
 
 
-def load_tables(folder):
+def load_tables(folder, full=False):
     """Return {file name: DataFrame} with the needed columns parsed to types.
 
     Timestamps and dates use the formats the files use (checked, not guessed).
     Money columns get a companion column in integer cents: amount_mxn -> amount_mxn_cents.
+    full=True also checks and parses the columns the dashboard pages use (WEB_COLUMNS).
     """
     if not os.path.isdir(folder):
         raise DataError(f"data folder not found: {folder}")
 
-    tables = {name: _read_csv(folder, name, columns) for name, columns in REQUIRED_COLUMNS.items()}
+    tables = {}
+    for name, columns in REQUIRED_COLUMNS.items():
+        wanted = columns + (WEB_COLUMNS.get(name, []) if full else [])
+        tables[name] = _read_csv(folder, name, wanted)
 
     companies = tables["companies.csv"]
     payments = tables["payments.csv"]
@@ -76,6 +106,8 @@ def load_tables(folder):
     _set_datetime(coverage, "data_coverage.csv", "period_end", DATE_FORMAT)
     _set_datetime(monthly, "monthly_economics.csv", "month", MONTH_FORMAT)
     _add_cents(monthly, "monthly_economics.csv", "contribution_mxn")
+    if full:
+        _parse_web_columns(tables)
 
     _check_unique(companies, "companies.csv", ["company_id"])
     _check_unique(payments, "payments.csv", ["payment_id"])
@@ -116,12 +148,54 @@ def _check_filled(df, file, col):
         raise DataError(f"{file}: column '{col}' is empty in line {empty[0] + 2}")
 
 
-def _set_datetime(df, file, col, fmt):
-    _check_filled(df, file, col)
+def _parse_web_columns(tables):
+    """Parse the columns only the dashboard pages use."""
+    companies = tables["companies.csv"]
+    _set_datetime(companies, "companies.csv", "offer_ends_at", TIMESTAMP_FORMAT, allow_blank=True)
+    _add_cents(companies, "companies.csv", "credit_line_mxn")
+
+    payments = tables["payments.csv"]
+    _add_cents(payments, "payments.csv", "amount_mxn")
+    _add_cents(payments, "payments.csv", "fee_mxn")
+
+    _set_datetime(tables["obligations.csv"], "obligations.csv", "issued_at", DATE_FORMAT)
+
+    sessions = tables["matching_sessions.csv"]
+    _set_datetime(sessions, "matching_sessions.csv", "started_at", TIMESTAMP_FORMAT)
+    _add_int(sessions, "matching_sessions.csv", "minutes")
+    _add_int(sessions, "matching_sessions.csv", "payments_linked")
+
+    monthly = tables["monthly_economics.csv"]
+    for col in ECONOMICS_MONEY:
+        _add_cents(monthly, "monthly_economics.csv", col)
+    for col in ECONOMICS_COUNTS:
+        _add_int(monthly, "monthly_economics.csv", col)
+
+
+def _set_datetime(df, file, col, fmt, allow_blank=False):
+    text = df[col]
+    if allow_blank:
+        text = text.where(text != "", np.nan)  # blank -> missing -> NaT
+    else:
+        _check_filled(df, file, col)
     try:
-        df[col] = pd.to_datetime(df[col], format=fmt)
+        df[col] = pd.to_datetime(text, format=fmt)
     except (ValueError, TypeError) as exc:
         raise DataError(f"{file}: column '{col}' does not match format {fmt}: {exc}") from None
+
+
+def _add_int(df, file, col):
+    """Replace a column of digits with int64 values. Blank or fractional values are errors."""
+    _check_filled(df, file, col)
+    numbers = pd.to_numeric(df[col], errors="coerce")
+    values = numbers.to_numpy(dtype=float)
+    bad = df.index[~np.isfinite(values) | (values != np.round(values)) | (np.abs(values) >= MAX_CENTS)]
+    if len(bad):
+        raise DataError(
+            f"{file}: column '{col}' must be a whole number, "
+            f"line {bad[0] + 2}: {df.at[bad[0], col]!r}"
+        )
+    df[col] = numbers.astype("int64")
 
 
 def _add_cents(df, file, col):

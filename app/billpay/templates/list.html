@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, text %}
+{% block title %}BillPay Review{% endblock %}
+{% block content %}
+{% set p = view.params %}
+
+<section class="card" aria-labelledby="table-title">
+  <div class="card-head">
+    <div>
+      <h1 id="table-title">Who to call first</h1>
+      <p class="muted">Companies ordered by payments that were not auto-matched, then by contribution.</p>
+    </div>
+    <p class="count"><strong>{{ view.total|int }}</strong> companies</p>
+  </div>
+
+  {% if view.rows %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr>
+          {% for key, label, field, kind in view.columns %}
+          {% set active = (p.sort == key) %}
+          {% set next_dir = ('desc' if p.dir == 'asc' else 'asc') if active else ('asc' if kind == 'text' else 'desc') %}
+          <th scope="col" class="{{ 'num' if kind == 'num' }}"
+              {% if active %}aria-sort="{{ 'ascending' if p.dir == 'asc' else 'descending' }}"{% endif %}>
+            <a href="{{ list_url(p, sort=key, dir=next_dir, page=None) }}">{{ label }}{% if active %} {{ '▲' if p.dir == 'asc' else '▼' }}{% endif %}</a>
+          </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in view.rows %}
+        <tr>
+          <td class="id">{{ r.company_id }}</td>
+          <td>{{ badge(r.state) }}</td>
+          <td>{{ text(r.size) }}</td>
+          <td>{{ text(r.industry) }}</td>
+          <td>{{ text(r.erp) }}</td>
+          <td>{{ text(r.provider) }}</td>
+          <td class="num" {% if r.volume is not none %}title="MXN {{ r.volume|mxn_full }}"{% endif %}>{{ r.volume|mxn }}</td>
+          <td class="num">{{ r.not_auto_count|int }}</td>
+          <td class="num">{{ r.not_auto_share|pct }}</td>
+          <td class="num">{{ r.billpay_share|pct }}</td>
+          <td class="num" title="MXN {{ r.contribution|mxn_full }}">{{ r.contribution|mxn }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if view.pages > 1 %}
+  <nav class="pager" aria-label="Pages">
+    {% if view.page > 1 %}<a href="{{ list_url(p, page=view.page - 1) }}">‹ Previous</a>{% endif %}
+    <span>Page {{ view.page }} of {{ view.pages }}</span>
+    {% if view.page < view.pages %}<a href="{{ list_url(p, page=view.page + 1) }}">Next ›</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% else %}
+  <p class="empty">No companies match.</p>
+  {% endif %}
+</section>
+{% endblock %}

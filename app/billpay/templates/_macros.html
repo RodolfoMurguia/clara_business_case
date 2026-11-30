@@ -1,0 +1,9 @@
+{# State badge: always text, never only color. #}
+{% macro badge(state) -%}
+<span class="badge badge-{{ state|lower }}">{{ state }}</span>
+{%- endmacro %}
+
+{# Plain value or the empty marker. #}
+{% macro text(value) -%}
+{{ value if value else EMPTY }}
+{%- endmacro %}

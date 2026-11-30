@@ -53,22 +53,36 @@ def write_folder(folder, rows=None):
     return folder
 
 
-def company(company_id, activated_at="2025-03-01 10:00:00"):
-    return {"company_id": company_id, "activated_at": activated_at}
+def company(company_id, activated_at="2025-03-01 10:00:00", **extra):
+    row = {
+        "company_id": company_id, "activated_at": activated_at,
+        "acquisition_channel": "SALES", "offer_code": "", "offer_ends_at": "",
+        "industry": "RETAIL", "state": "CDMX", "employee_band": "11-50",
+        "finance_team_size": "2", "erp_type": "NONE", "has_own_funds_account": "N",
+        "credit_line_mxn": "100000.00", "analytics_consent": "Y",
+    }
+    row.update(extra)
+    return row
 
 
-def payment(payment_id, company_id, created_at, status="SETTLED", amount="100.00"):
-    return {
+def payment(payment_id, company_id, created_at, status="SETTLED", amount="100.00", **extra):
+    row = {
         "payment_id": payment_id, "company_id": company_id, "created_at": created_at,
-        "status": status, "amount_mxn": amount,
+        "status": status, "amount_mxn": amount, "origin": "SINGLE", "batch_id": "",
+        "funding": "CREDIT_LINE", "provider": "PROV_A", "fee_mxn": "9.00",
     }
+    row.update(extra)
+    return row
 
 
-def obligation(obligation_id, company_id, due_at, amount, channel):
-    return {
+def obligation(obligation_id, company_id, due_at, amount, channel, **extra):
+    row = {
         "obligation_id": obligation_id, "company_id": company_id, "due_at": due_at,
-        "amount_mxn": amount, "settled_channel": channel,
+        "amount_mxn": amount, "settled_channel": channel, "obligation_type": "SUPPLIER_INVOICE",
+        "supplier_id": "SUP-12345", "source": "SAT_SYNC", "issued_at": "2026-03-01",
     }
+    row.update(extra)
+    return row
 
 
 def allocation(allocation_id, payment_id, method, allocated_at="2026-05-10 09:00:00"):
@@ -78,15 +92,30 @@ def allocation(allocation_id, payment_id, method, allocated_at="2026-05-10 09:00
     }
 
 
-def coverage(company_id, start, end, status="COMPLETE", source="SAT_SYNC"):
+def coverage(company_id, start, end, status="COMPLETE", source="SAT_SYNC", reason=""):
     return {
         "company_id": company_id, "source": source, "period_start": start,
-        "period_end": end, "status": status,
+        "period_end": end, "status": status, "reason": reason,
     }
 
 
-def economics(company_id, month, contribution):
-    return {"company_id": company_id, "month": month, "contribution_mxn": contribution}
+def economics(company_id, month, contribution, **extra):
+    row = {
+        "company_id": company_id, "month": month, "settled_payments": "1",
+        "credit_funded_mxn": "0.00", "payment_fee_revenue_mxn": "0.00",
+        "financing_fee_revenue_mxn": "0.00", "cost_of_funds_mxn": "0.00",
+        "provider_cost_mxn": "0.00", "support_contacts": "0", "support_cost_mxn": "0.00",
+        "contribution_mxn": contribution,
+    }
+    row.update(extra)
+    return row
+
+
+def session(session_id, company_id, started_at, minutes="30", payments_linked="2"):
+    return {
+        "session_id": session_id, "company_id": company_id, "started_at": started_at,
+        "minutes": minutes, "payments_linked": payments_linked,
+    }
 
 
 def full_coverage(company_id):
@@ -100,3 +129,22 @@ def two_months_due(company_id):
         obligation(f"{company_id}-A", company_id, "2026-04-10", "100.00", "OUTSIDE"),
         obligation(f"{company_id}-M", company_id, "2026-05-10", "100.00", "OUTSIDE"),
     ]
+
+
+def make_app(folder, rows):
+    """Write rows to folder, load everything in full mode and return the web app."""
+    from billpay.load import load_tables
+    from billpay.metrics import Data
+    from billpay.web import create_app
+
+    write_folder(folder, rows)
+    return create_app(Data(load_tables(folder, full=True)))
+
+
+def make_data(folder, rows):
+    """Same as make_app but returns the Data object (no web)."""
+    from billpay.load import load_tables
+    from billpay.metrics import Data
+
+    write_folder(folder, rows)
+    return Data(load_tables(folder, full=True))

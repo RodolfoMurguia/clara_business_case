@@ -46,7 +46,7 @@ class EndToEndTest(unittest.TestCase):
 
     def run_app(self, folder):
         return subprocess.run(
-            [sys.executable, RUN_PY, folder],
+            [sys.executable, RUN_PY, folder, "--no-serve"],
             cwd=self.out_dir, capture_output=True, text=True, check=False,
         )
 
