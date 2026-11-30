@@ -72,7 +72,8 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(by_id["C1"]["contribution_3m_mxn"], "12.00")
 
         self.assertEqual(by_id["C2"]["retention_state"], "LAPSED")
-        self.assertEqual(by_id["C2"]["billpay_share_3m"], "")
+        # C2 has two OUTSIDE obligations and no BILLPAY one: 0 of 200 -> 0.000
+        self.assertEqual(by_id["C2"]["billpay_share_3m"], "0.000")
         self.assertEqual(by_id["C2"]["not_auto_matched_share_3m"], "1.000")
         self.assertEqual(by_id["C2"]["contribution_3m_mxn"], "0.00")
 
