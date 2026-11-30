@@ -13,6 +13,8 @@ from decimal import Decimal, ROUND_HALF_UP
 
 import pandas as pd
 
+from billpay.fmt import MONTHS, fmt_date
+
 RETENTION_STATES = ["IMMATURE", "ACTIVE", "INSUFFICIENT_DATA", "NOT_DUE", "LAPSED"]
 
 # NOT_DUE when fewer than this many of April, May and June 2026 have a due obligation.
@@ -70,6 +72,47 @@ def retention_state(activated_at, has_recent_settled_payment, covered, due_month
     if due_month_count < MIN_MONTHS_WITH_DUE:
         return "NOT_DUE"
     return "LAPSED"
+
+
+# One line per state, shown as a tooltip. Keep in step with retention_state() above.
+STATE_RULES = {
+    "IMMATURE": "Activated on or after 8 Jan 2026, so too new to judge.",
+    "ACTIVE": "At least one settled payment created from 1 May to 5 Jul 2026.",
+    "INSUFFICIENT_DATA": "Some day from 1 Apr to 30 Jun 2026 is not inside a COMPLETE data-coverage period.",
+    "NOT_DUE": "Fewer than two of Apr, May and Jun 2026 have an obligation due.",
+    "LAPSED": "Everything else: mature, no recent settled payment, data complete, obligations due.",
+}
+
+
+def explain_state(state, activated_at, settled_dates, periods, due_months):
+    """One sentence saying why a company has `state`, built from the facts the rules use.
+
+    settled_dates: creation dates of the company's SETTLED payments (any date).
+    periods: its COMPLETE coverage periods. due_months: {(year, month)} with a due obligation.
+    """
+    cutoff = fmt_date(IMMATURE_IF_ACTIVATED_FROM)
+    since = fmt_date(ACTIVE_FROM)
+    if state == "IMMATURE":
+        parts = [f"activated on {fmt_date(activated_at)}, on or after {cutoff}"]
+    else:
+        parts = [f"activated before {cutoff}"]
+        recent = [d for d in settled_dates if ACTIVE_FROM <= d < ACTIVE_UNTIL]
+        if state == "ACTIVE":
+            parts.append(f"{len(recent)} settled payment{'' if len(recent) == 1 else 's'} since {since}")
+        else:
+            parts.append(f"no settled payment since {since}")
+            gap = first_uncovered_day(periods)
+            if state == "INSUFFICIENT_DATA":
+                where = f", first uncovered day {fmt_date(gap)}" if gap is not None else ""
+                parts.append(f"data coverage is not complete for Apr–Jun 2026{where}")
+            else:
+                names = ", ".join(MONTHS[month - 1] for _, month in sorted(due_months))
+                parts.append("coverage complete Apr–Jun")
+                parts.append(f"obligations due in {len(due_months)} of 3 months" + (f" ({names})" if names else ""))
+    sentence = f"{state}: " + ", ".join(parts) + "."
+    if settled_dates:
+        return sentence + f" Last settled payment: {fmt_date(max(settled_dates))}."
+    return sentence + " No settled payment on record."
 
 
 def first_uncovered_day(periods, start=QUARTER_FROM, until=QUARTER_UNTIL):

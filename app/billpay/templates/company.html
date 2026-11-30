@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, text %}
+{% set c = view.company %}
+{% set r = view.row %}
+{% set back = view.back_params %}
+{% block title %}{{ c.company_id }} · BillPay Review{% endblock %}
+{% block content %}
+
+<div><a class="back" href="{{ list_url(back) }}">‹ Back to the list</a></div>
+
+<section class="card" aria-labelledby="company-title">
+  <div class="card-head">
+    <div>
+      <h1 id="company-title">{{ c.company_id }}</h1>
+      <p><span title="{{ view.state_rule }}">{{ badge(r.state) }}</span></p>
+    </div>
+  </div>
+  <dl class="kv">
+    <div><dt>Size</dt><dd>{{ text(c.employee_band) }}</dd></div>
+    <div><dt>Industry</dt><dd>{{ text(c.industry) }}</dd></div>
+    <div><dt>Region</dt><dd>{{ text(c.state) }}</dd></div>
+    <div><dt>ERP</dt><dd>{{ text(c.erp_type) }}</dd></div>
+    <div><dt>Acquisition channel</dt><dd>{{ text(c.acquisition_channel) }}</dd></div>
+    <div><dt>Finance team</dt><dd>{{ text(c.finance_team_size) }}</dd></div>
+    <div><dt>Credit line</dt><dd class="num" style="text-align:left">MXN {{ c.credit_line_mxn_cents|mxn_full }}</dd></div>
+    <div><dt>Own-funds account</dt><dd>{{ 'Yes' if c.has_own_funds_account == 'Y' else 'No' }}</dd></div>
+    <div><dt>Offer</dt><dd>{{ text(c.offer_code) }}</dd></div>
+    <div><dt>Offer ends</dt><dd>{{ c.offer_ends_at|date }}</dd></div>
+    <div><dt>Activated</dt><dd>{{ c.activated_at|date }}</dd></div>
+  </dl>
+</section>
+
+<section class="card" aria-labelledby="why-title">
+  <h2 id="why-title">Why this state</h2>
+  <p class="why">{{ view.why }}</p>
+  <p class="muted small">Rule: {{ view.state_rule }}</p>
+</section>
+
+<section class="card" aria-labelledby="kpi-title">
+  <h2 id="kpi-title">Review columns</h2>
+  <p class="muted small">Fixed windows from the case. They do not change with the period selector below.</p>
+  <div class="kpis">
+    <div class="kpi">
+      <h3>Retention state</h3>
+      <div class="big">{{ badge(r.state) }}</div>
+      <p class="muted small">Rules as of {{ as_of|date }}</p>
+    </div>
+    <div class="kpi">
+      <h3>BillPay share</h3>
+      <div class="big">{{ r.billpay_share|pct }}</div>
+      <p class="muted small">Obligations due 1 Apr – 30 Jun 2026, by amount</p>
+    </div>
+    <div class="kpi">
+      <h3>Not auto-matched</h3>
+      <div class="big">{{ r.not_auto_share|pct }}</div>
+      <p class="muted small">{% if r.not_auto_total %}{{ r.not_auto_count|int }} of {{ r.not_auto_total|int }} settled payments, created 1 Apr – 30 Jun 2026{% else %}No settled payments created 1 Apr – 30 Jun 2026{% endif %}</p>
+    </div>
+    <div class="kpi">
+      <h3>Contribution</h3>
+      <div class="big" title="MXN {{ r.contribution|mxn_full }}">{{ r.contribution|compact }}</div>
+      <p class="muted small">Apr–Jun 2026, monthly economics</p>
+    </div>
+  </div>
+</section>
+
+<section class="card" aria-label="Period">
+  <div class="card-head">
+    <div>
+      <h2>Period</h2>
+      <p class="muted small">Applies to payments, how they pay, invoices and payments to fix. Data through {{ as_of|date }}.</p>
+    </div>
+    <div class="segmented" role="group" aria-label="Period">
+      {% for key, label in view.windows %}
+        {% if key == view.window %}<span class="on" aria-current="true">{{ label }}</span>
+        {% else %}<a href="{{ company_url(c.company_id, back, w=key) }}">{{ label }}</a>{% endif %}
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+{% set fix = view.fix %}
+<section class="card fix-card" aria-labelledby="fix-title">
+  <div class="card-head">
+    <div>
+      <h2 id="fix-title">Payments to fix</h2>
+      <p class="muted small">Settled payments in the selected period without an AUTO link. Unlinked first, then by amount.</p>
+    </div>
+    <p class="count"><strong>{{ fix.total|int }}</strong> payments
+      {% if fix.total %}· <a href="{{ fix_csv_url(c.company_id, view.window) }}">Export CSV</a>{% endif %}</p>
+  </div>
+  {% if fix.rows %}
+  <div class="table-wrap static">
+    <table class="data">
+      <thead>
+        <tr>
+          <th scope="col">Payment</th><th scope="col">Date</th><th scope="col" class="num">Amount (MXN)</th>
+          <th scope="col">Origin</th><th scope="col">Provider</th><th scope="col">Batch</th>
+          <th scope="col">Status</th><th scope="col">Link</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in fix.rows %}
+        <tr>
+          <td class="id">{{ p.payment_id }}</td>
+          <td>{{ p.created_at|date }}</td>
+          <td class="num" title="MXN {{ p.amount|mxn_full }}">{{ p.amount|mxn }}</td>
+          <td>{{ text(p.origin) }}</td>
+          <td>{{ text(p.provider) }}</td>
+          <td>{{ text(p.batch_id) }}</td>
+          <td>{{ p.status }}</td>
+          <td><span class="badge {{ 'badge-lapsed' if p.link_status == 'UNLINKED' else 'badge-insufficient_data' }}">{{ p.link_status }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if fix.pages > 1 %}
+  <nav class="pager" aria-label="Payments to fix pages">
+    {% if fix.page > 1 %}<a href="{{ company_url(c.company_id, back, w=view.window, fp=fix.page - 1) }}">‹ Previous</a>{% endif %}
+    <span>Page {{ fix.page }} of {{ fix.pages }}</span>
+    {% if fix.page < fix.pages %}<a href="{{ company_url(c.company_id, back, w=view.window, fp=fix.page + 1) }}">Next ›</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% else %}
+  <p class="empty">Nothing to fix in this period.</p>
+  {% endif %}
+</section>
+{% endblock %}

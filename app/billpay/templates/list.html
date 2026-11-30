@@ -30,8 +30,8 @@
       </thead>
       <tbody>
         {% for r in view.rows %}
-        <tr>
-          <td class="id">{{ r.company_id }}</td>
+        <tr data-href="{{ company_url(r.company_id, p) }}">
+          <td class="id"><a href="{{ company_url(r.company_id, p) }}">{{ r.company_id }}</a></td>
           <td>{{ badge(r.state) }}</td>
           <td>{{ text(r.size) }}</td>
           <td>{{ text(r.industry) }}</td>
