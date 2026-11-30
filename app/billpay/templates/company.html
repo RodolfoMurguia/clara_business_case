@@ -85,7 +85,7 @@
       <h2 id="fix-title">Payments to fix</h2>
       <p class="muted small">Settled payments in the selected period without an AUTO link. Unlinked first, then by amount.</p>
     </div>
-    <p class="count"><strong>{{ fix.total|int }}</strong> payments
+    <p class="count"><strong>{{ fix.total|int }}</strong> {{ 'payment' if fix.total == 1 else 'payments' }}
       {% if fix.total %}· <a href="{{ fix_csv_url(c.company_id, view.window) }}">Export CSV</a>{% endif %}</p>
   </div>
   {% if fix.rows %}

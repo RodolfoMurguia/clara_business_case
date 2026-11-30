@@ -51,7 +51,7 @@ class ListRouteTest(WebTestCase):
         self.assertIn("Data as of 5 Jul 2026", html)
         self.assertIn("C-ACTIVE", html)
         self.assertNotIn("C-LAPSED", html)
-        self.assertIn("1</strong> companies", html)
+        self.assertIn("1</strong> company", html)
 
     def test_state_all_shows_everyone(self):
         _, _, html = self.get("/?state=ALL")

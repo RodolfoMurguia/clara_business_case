@@ -60,7 +60,7 @@
       <h1 id="table-title">Who to call first</h1>
       <p class="muted">Ordered by payments that were not auto-matched, then by contribution.</p>
     </div>
-    <p class="count"><strong>{{ view.total|int }}</strong> companies
+    <p class="count"><strong>{{ view.total|int }}</strong> {{ 'company' if view.total == 1 else 'companies' }}
       {% if view.total %}· <a href="{{ export_url(p) }}">Export CSV</a>{% endif %}</p>
   </div>
 
